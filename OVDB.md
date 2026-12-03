@@ -13,8 +13,8 @@ explicit list of paths relative to the repository root, never a glob.
 [`ovdb.yaml`](ovdb.yaml) describes one database: its canonical identity, the
 deployment, the ModelSpec model, the publisher and the licences.
 
-Status: the manifest and the model are complete and pass the Directory's own
-check offline. The deployment and the discovery document it names are **not
-live yet**, and the database is not registered in the Directory.
+Status on 2026-12-03: the database is registered in the Directory as a
+draft, and the deployment the manifest names is prepared but **not live
+yet**; the discovery document is not published.
 [`docs/openvaultdb-directory.md`](docs/openvaultdb-directory.md) lists what is
 done and what remains, in which repository.

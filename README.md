@@ -13,8 +13,9 @@ publisher already hosts them; nothing is copied here.
 > **Status — v0.1, experimental.** This repository is public at
 > `https://github.com/openflange/registry`, and its entries point at the public
 > repository `https://github.com/openflange/openflange-go`.
-> `https://openflange.com/`, the published index there and the OpenVaultDB
-> listing are **not live yet**. See
+> `https://openflange.com/` and the published index there are **not live yet**;
+> the registry is listed in the OpenVaultDB Directory as a draft and its
+> deployment there is **not live yet**. See
 > [What is available and what is planned](#what-is-available-and-what-is-planned).
 
 ## Layout
@@ -26,6 +27,7 @@ pipes/$records/<publisher>~2F<name>.yaml    one record per pipe (the registry en
 publishers/.collection/definition.yaml      columns and constraints of a publisher record
 publishers/$records/<publisher>.yaml        who may change that namespace
 OVDB.md, ovdb.yaml, model/                  OpenVaultDB publisher manifest and ModelSpec model
+ovdb/export/                                generated SQLite export served by OpenVaultDB Cloud
 docs/openvaultdb-directory.md               status of the OpenVaultDB Directory listing
 schemas/                        JSON Schemas (2020-12) for entries, publishers, the index
 tools/                          validator, ownership check, index builder (Node 22, no build step)
@@ -91,8 +93,9 @@ Two consequences of the inGitDB layer worth knowing:
 
 The registry is also prepared for the
 [OpenVaultDB Directory](https://directory.openvaultdb.com/) (`OVDB.md`,
-`ovdb.yaml`, `model/`); it is **not listed or served there yet** — see
-[docs/openvaultdb-directory.md](docs/openvaultdb-directory.md).
+`ovdb.yaml`, `model/`, and the SQLite export `ovdb/export/` that OpenVaultDB
+Cloud serves). It is listed there as a draft; the deployment is **not live
+yet** — see [docs/openvaultdb-directory.md](docs/openvaultdb-directory.md).
 
 ## The format (`openflange.org/registry/v0.1`)
 
@@ -245,7 +248,9 @@ release's `checksums.txt`; without it the inGitDB tests are reported as skipped.
 | 16 entries of the `openflange` publisher | **Available** — every manifest resolves and is verified by `validate --fetch` |
 | PR validation workflow (`.github/workflows/validate-pr.yml`) | Written, **never executed** on GitHub |
 | OpenVaultDB publisher files (`OVDB.md`, `ovdb.yaml`, `model/`) | **Available**; pass the Directory's checker offline |
-| OpenVaultDB deployment, discovery document, Directory listing | **Planned, not live** — [docs/openvaultdb-directory.md](docs/openvaultdb-directory.md) |
+| OpenVaultDB export (`ovdb/export/`, `tools/build-ovdb-export.mjs`) | **Available**; its refresh workflow is written, **never executed** on GitHub |
+| OpenVaultDB Directory listing | **Listed** (`status: draft`) — [docs/openvaultdb-directory.md](docs/openvaultdb-directory.md) |
+| OpenVaultDB deployment, discovery document | **Prepared, not live** — [docs/openvaultdb-directory.md](docs/openvaultdb-directory.md) |
 | Publish workflow, Cloudflare Pages deployment, `https://openflange.com/index.json` | Written, **not configured, not live** |
 | Schemas reconciled with the canonical copies in the spec repository | **Planned** (differences are listed in the hand-off notes) |
 | Private registry hosting, marketplace features | **Planned**, not designed here |

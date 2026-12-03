@@ -124,6 +124,14 @@ which bounds the number of outbound requests a submission can cause.
   (lockfile), so a host that later serves different bytes is detected by the
   consumer, not trusted because the registry once saw the right bytes.
 
+### The OpenVaultDB export is rebuilt from merged content only
+
+`ovdb-export.yml` runs only on pushes to `main`. It reads the merged records as
+data with the tooling on `main`, rebuilds `ovdb/export/` and commits it with the
+job token (`contents: write` for that one job). It uses no secret, runs nothing
+from a record, and never runs for a pull request. `ovdb/` is maintainer-only in
+the ownership check, so a submission cannot change what is served.
+
 ### Trusted publication is separate
 
 `publish.yml` runs only on pushes to `main`, i.e. on content that passed

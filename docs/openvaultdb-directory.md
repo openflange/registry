@@ -4,21 +4,27 @@ Goal: the OpenFlange registry is listed at <https://directory.openvaultdb.com/>
 as an OpenVaultDB (OVDB) database, with the canonical identity
 `https://openflange.com/ovdb/dbs/registry`.
 
-**Status: prepared, not listed, not served.** Everything that can be done
-inside this repository is done and checked. The live listing needs four
-actions in other repositories, described below with their exact content.
-Nothing in this document has been deployed, and no pull request has been
-opened anywhere.
+**Status on 2026-12-03: listed as a draft, not served yet.** The registration
+landed as [openvaultdb/directory#55](https://github.com/openvaultdb/directory/pull/55)
+(merge commit `0a02897`).
+The deployment is prepared as pull request
+[openvaultdb/cloud#83](https://github.com/openvaultdb/cloud/pull/83), which
+cannot pass its checks until the export commit of this repository is on
+GitHub, and which needs a production deploy after it is merged. Until then
+`https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry` answers 404, and
+the discovery document must not be published.
 
 | # | Step | Where | Status |
 |---|---|---|---|
-| 0 | Registry is a valid inGitDB database | this repository | **Done** — `ingitdb validate` v0.71.1 passes |
-| 1 | Publisher files `OVDB.md`, `ovdb.yaml`, ModelSpec model | this repository | **Done** — the Directory's checker reports 0 problems, 0 warnings (run offline, see [Verification](#verification)) |
-| 2 | Those files are on the default branch of the public repository | `openflange/registry` | **Done** — pushed by the orchestrator (not re-checked from here) |
-| 3 | Discovery document on `openflange.com` | `openflange/websites` | **To do** — [exact content](#a-discovery-document-on-openflangecom) |
-| 4 | A deployment serves the database | `openvaultdb/cloud` (and its dependencies) | **To do, blocked** on a library upgrade — [details](#b-deployment) |
-| 5 | Registration pull request | `openvaultdb/directory` | **To do**, after 2 (and, for `status: published`, after 3 and 4) — [exact record](#c-registration-pull-request) |
-| 6 | MeaningGraph annotation | this repository + `meaninggraph/registry` | **Not started**, optional — [details](#d-what-the-registry-does-not-satisfy-yet) |
+| 0 | Registry is a valid inGitDB database | this repository | **Done** |
+| 1 | Publisher files `OVDB.md`, `ovdb.yaml`, ModelSpec model | this repository | **Done** |
+| 2 | SQLite export for OpenVaultDB Cloud (`ovdb/export/`) | this repository | **Done** in commit `db8e0a4`; must be pushed to `main` |
+| 3 | Registration | `openvaultdb/directory` | **Done** — #55 merged, `status: draft`, pinned to `1a0dd28` — see [(c)](#c-registration) |
+| 4 | Provider entry | `openvaultdb/cloud` | **Pull request #83**, red until step 2 is pushed — see [(b)](#b-deployment) |
+| 5 | Production deploy of OpenVaultDB Cloud | `openvaultdb/cloud` | **To do** after 4 is merged — see [(b)](#b-deployment) |
+| 6 | Discovery document on `openflange.com` | `openflange/websites` | **To do, only after 5** — [exact content](#a-discovery-document-on-openflangecom) |
+| 7 | Move the Directory pin to a commit with `engine: sqlite`, then `status: published` | `openvaultdb/directory` | **To do** after 2 (pin) and after 5 and 6 (`published`) |
+| 8 | MeaningGraph annotation | this repository + `meaninggraph/registry` | **Not started**, optional — [details](#d-what-the-registry-does-not-satisfy-yet) |
 
 ## What is in this repository
 
@@ -28,6 +34,9 @@ opened anywhere.
 | `OVDB.md` | Publisher marker: `ovdb: 1`, `publish: [./ovdb.yaml]` |
 | `ovdb.yaml` | Publisher manifest, `format: ovdb-manifest/draft-2`, `id: openflange-registry` |
 | `model/openflange-registry.modelspec.json`, `.modelspec.hcl` | ModelSpec `1.0-draft-2` model: records `Pipe`, `Publisher`; components `Distribution`, `Unpublished`; enums `PublisherType`, `DistributionType` |
+| `ovdb/export/` | The SQLite export OpenVaultDB Cloud serves, with its provider documents. Generated: never edit it by hand |
+| `tools/build-ovdb-export.mjs`, `tools/lib/ovdb-export.mjs` | Build or check (`--check`) the export |
+| `.github/workflows/ovdb-export.yml` | Rebuilds and commits the export when the records on `main` change. Written, **never executed** on GitHub |
 
 Choices made in the manifest, and why:
 
@@ -41,9 +50,8 @@ Choices made in the manifest, and why:
   an origin OpenFlange controls, with the `ovdb` path segment the Directory
   requires. It does not change if the deployment moves.
 - **`deployment.url: https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry`**,
-  `engine: ingitdb` — a *proposal*; nothing serves it. If the deployment ends
-  up elsewhere (or as a SQLite export, see below), change `deployment` and
-  the discovery document together before registering.
+  `engine: sqlite` — OpenVaultDB Cloud serves a SQLite export of the two
+  collections, see [(b)](#b-deployment). The database itself stays inGitDB.
 - **No `model.address`** — the model is not registered in the ModelSpec
   registry; the Directory then reads the model files of this repository only.
 - **No `meaning`** — the model is not annotated (a model-only listing).
@@ -98,10 +106,12 @@ Notes:
   does not fetch this document; OVDB clients do, to confirm that the origin of
   the canonical `url` really lists it. `databases[0].url` must equal the
   manifest's `url` byte for byte.
-- `apiUrl` and the capabilities describe the planned deployment in (b). **Do
-  not publish the document before that deployment exists**, or publish it and
-  the deployment together: a discovery document that points at an API that
-  does not answer is a false claim.
+- `apiUrl` and the capabilities describe the deployment in (b). **Do not
+  publish the document before that deployment answers**: a discovery document
+  that points at an API that does not answer is a false claim. The test is
+  `curl -fsS https://cloud.openvaultdb.com/v1/databases/openflange-registry`
+  returning 200 with `"id":"openflange-registry"`. Only then set
+  `PUBLISH_OVDB_DISCOVERY=1` for the `openflange.com` build.
 - The canonical URL itself, `https://openflange.com/ovdb/dbs/registry`, should
   answer for people who open it: either a page about the database or a
   redirect to `deployment.url`. `chinookdb.com` does this with a small Worker
@@ -110,128 +120,137 @@ Notes:
 
 ## (b) Deployment
 
-Owner: the maintainers of `openvaultdb/cloud` (the service behind
-`cloud.openvaultdb.com`). Nothing here has been configured.
+OpenVaultDB Cloud (`openvaultdb/cloud`, the service behind
+`cloud.openvaultdb.com`) mounts only pinned, checksummed artifacts that are
+baked into its image; the running service fetches nothing. So it serves a
+**SQLite export** of this database, pinned to a commit of this repository.
 
-What exists there today, as read from that repository: the Go service mounts
-the providers listed in `server/providers.json` (version 2). Every provider is
-a **pinned SQLite export**: repository, commit, provider manifest, contract,
-checksums and a SQLite artifact, each with a sha256. Public routes are
-read-only. No provider is an inGitDB repository mounted from GitHub.
+Why not a live inGitDB mount from GitHub (the first plan): the service has no
+such provider kind and does no network fetch at run time; its one inGitDB
+provider is specific to another dataset; and it pins `ingitdb-go` v0.9.0,
+which cannot read this database (`key_encoding: tilde-v1` and nested columns
+need v0.11.0).
 
-Two ways to serve the registry; the first is the one the manifest declares.
+**The export** (`ovdb/export/`, written by `node tools/build-ovdb-export.mjs`):
 
-**Option 1 — mount the repository as inGitDB from GitHub (`engine: ingitdb`).**
-`openvaultdb-go` supports this storage form (its README, "storage"):
+| File | Content |
+|---|---|
+| `openflange-registry.sqlite` | Tables `publishers` and `pipes`; a list or an object is JSON text |
+| `manifest.json`, `contract.json`, `checksums.json` | Provider documents the Cloud verifies against the SQLite file |
+| `ovdb-database.json` | The database descriptor: canonical `id`, the Cloud as server, API URL, licence, provenance |
 
-```yaml
-database: {id: openflange-registry, schema_mode: strict}
-storage:
-  engine: ingitdb
-  ingitdb:
-    github: {owner: openflange, repo: registry, ref: main, token_env: OVDB_GITHUB_TOKEN}
-schemas:
-  collections:
-    pipes: {}        # fields as in pipes/.collection/definition.yaml
-    publishers: {}   # fields as in publishers/.collection/definition.yaml
+- `pipes` has the primary key `(publisher, name)`. The record key
+  `<publisher>/<name>` has a slash, which an OpenVaultDB record URL cannot
+  carry (the gateway refuses `%2F`); it is kept as the unique column `key`.
+- The export records the last commit that changed `.ingitdb/`, `pipes/` or
+  `publishers/` as its provenance.
+- An up-to-date export is never rewritten: SQLite file bytes differ between
+  SQLite versions. `--check` compares rows and documents. The tooling's test
+  suite runs it on this repository; pull-request validation does not, because
+  a contributor cannot change `ovdb/` (it is maintainer-only). After a merge
+  that changes records the export is stale until the workflow below, or a
+  maintainer, rebuilds it.
+
+**In `openvaultdb/cloud`** (pull request #83): one `providers.json` entry with
+this repository, a commit and the sha256 of each file; a rule that a provider
+without its own OVDB server names the Cloud as its server; `openflange.com` as
+an allowed browser origin. The registry is served on `cloud.openvaultdb.com`
+only, not on `ovdb.demodb.dev`.
+
+**Production deploy.** Merging #83 does not deploy. A maintainer of
+`openvaultdb/cloud` runs the workflow "Deploy OVDB Go gateway" with the id of
+the successful "Cloud Go CI" run of the merge commit on `main`:
+
+```sh
+gh workflow run deploy-chinook-cloudrun.yml -R openvaultdb/cloud -f ci_run_id=<run id> -f phase=mapped
 ```
 
-Required before this can work:
+It uses that repository's existing Google Cloud identity; no new secret. It
+was not run from here: the last deploy was on 2026-10-23, `main` has moved 21
+commits since, and that deploy would ship all of them.
 
-1. **Library upgrade (blocker).** This database uses two inGitDB features that
-   arrived in `ingitdb-go` v0.11.0: `key_encoding: tilde-v1` (the pipe key
-   `<publisher>/<name>`) and nested column shapes (`columns`/`items`).
-   `openvaultdb/cloud/server/go.mod` currently pins `ingitdb-go/ingitdb`
-   v0.9.0, `dalgo2ingitdb` v0.7.3 and `dalgo2ingitdb4github` v0.2.3. Those,
-   and the same pins in `openvaultdb-go` and `ovdb`, must move to releases
-   built on `ingitdb-go` ≥ 0.11.0. Whether such releases of the two adapters
-   exist was not checked here.
-2. **A provider kind for it.** `providers.json` and `prepare_providers.py`
-   only know pinned SQLite exports. A pull request to `openvaultdb/cloud`
-   must add a way to mount a GitHub-backed inGitDB database, read-only, and
-   decide whether it follows `main` or a pinned commit (a pinned commit matches
-   that repository's existing practice).
-3. **Record keys in routes.** A pipe key contains a slash. Record URLs must
-   carry it percent-encoded (`openflange%2Fmask-email`); this has to be tested
-   in the server.
-4. A read-only GitHub token for the service (`OVDB_GITHUB_TOKEN`) if anonymous
-   rate limits are not enough. It belongs in that service's secret store,
-   never in this repository.
+These must answer before the listing is marked `published`:
 
-**Option 2 — publish a pinned SQLite export (`engine: sqlite`).** Fits the
-existing provider mechanism with no server change: a build step in this
-repository would write a SQLite file with tables `pipes` and `publishers`
-(lists as JSON text), commit or release it with checksums, and
-`openvaultdb/cloud` would add one `providers.json` entry. Cost: the served
-copy is a derived artifact that lags `main` until re-pinned, and `ovdb.yaml`
-must then say `engine: sqlite`. **Not built.** It is the fallback if option 1
-is not wanted.
+```sh
+curl -fsS https://cloud.openvaultdb.com/v1/databases/openflange-registry
+curl -fsS -o /dev/null -w '%{http_code}\n' https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry
+curl -fsS -o /dev/null -w '%{http_code}\n' https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry/collections/pipes
+curl -fsS -G https://cloud.openvaultdb.com/v1/databases/openflange-registry/tugql \
+  --data-urlencode $'q=from: {name: pipes}\nwhere: {op: ==, left: {field: name}, right: {value: mask-email}}\nlimit: 1'
+```
 
-Either way, the deployment must make these answer before the listing is marked
-`published`:
+On 2026-12-03 the first of them returned 404.
 
-- `https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry` (database page)
-- `https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry/collections/pipes`
-  and `…/collections/publishers` (the `recordset_page` template)
-- `https://cloud.openvaultdb.com/v1/databases/openflange-registry` (API)
+### Updating the served copy
 
-## (c) Registration pull request
+The served copy lags `main` until it is re-pinned. After a merge that changes
+records:
 
-Owner: a maintainer with write access to a fork of `openvaultdb/directory`.
-**Not opened.** Precondition: the pinned commit must be
-in the history of the default branch of `https://github.com/openflange/registry`).
+1. `.github/workflows/ovdb-export.yml` rebuilds `ovdb/export/` and commits it
+   to `main` (no secret; the job token). It has never run on GitHub. By hand:
+   `node tools/build-ovdb-export.mjs`, then commit `ovdb/export/`.
+2. In `openvaultdb/cloud`, set the provider's `revision` to that commit and
+   replace the six file pins in `server/providers.json` (sha256 of each file at
+   that commit; `bytes` for the SQLite file) and the entry in
+   `measuredProviders` (`server/limits_test.go`). Merge, then deploy as above.
+3. In `openvaultdb/directory`, set `commit:` in
+   `databases/$records/openflange-registry.yaml` to the same commit, run
+   `npm run index`, and merge.
 
-Add this file, replacing `<COMMIT>` with the full 40-hex SHA of a commit on
-`main` of `openflange/registry` that contains `OVDB.md`, `ovdb.yaml` and
-`model/`:
+Steps 2 and 3 are pull requests in other repositories. Automating them from
+this repository would need a token that can open pull requests there (a
+fine-grained token or a GitHub App with `contents` and `pull requests` write on
+`openvaultdb/cloud` and `openvaultdb/directory`). No such secret exists and
+none was added.
 
-`databases/$records/openflange-registry.yaml`
+`publish.yml` (the `openflange.com` site build) stays disabled. It needs the
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` environment secrets and is
+unrelated to the OpenVaultDB listing.
+
+## (c) Registration
+
+Pull request [openvaultdb/directory#55](https://github.com/openvaultdb/directory/pull/55)
+(merged) added `databases/$records/openflange-registry.yaml`:
 
 ```yaml
 format: ovdb-directory/draft-1
 title: OpenFlange registry
-description: >-
-  The public registry of OpenFlange pipes: one record per pipe (publisher,
-  name, licence, distribution, and a version history pinned to commits with
-  manifest integrity hashes) and one record per publisher namespace. Metadata
-  only; the registry never hosts or runs pipe code.
 status: draft
 url: https://openflange.com/ovdb/dbs/registry
 repository: https://github.com/openflange/registry
-commit: <COMMIT>
+commit: 1a0dd2891dea0995407fc9110f22fcc26ac4058f
 manifest: ovdb.yaml
 maintainers: [trakhimenok]
 ```
 
-- The file name (`openflange-registry`) must equal `id` in `ovdb.yaml`.
-- `status: draft` is the honest value while the deployment and the discovery
-  document are not live. Change it to `published` in a later pull request,
-  once (a) and (b) answer.
-- `maintainers: [trakhimenok]` is provisional (it mirrors
-  `tools/maintainers.json`). That maintainer record already exists in the
-  Directory, so no maintainer file is added. For a maintainer who is new
-  there, add `maintainers/$records/<github-handle>.yaml` containing one line,
-  `name: <Full Name>`.
+(with a `description`). The page is
+`https://directory.openvaultdb.com/ovdb/openflange.com/ovdb/dbs/registry/`.
+
+- The pin `1a0dd28` is the last commit that was on GitHub when the pull request
+  was merged. Its `ovdb.yaml` still says `engine: ingitdb`, so the page says so
+  until the pin moves to a commit that has the export (step 7).
+- The page links the deployment URL, which answers 404 until step 5.
+- `status: draft` stays until the deployment and the discovery document
+  answer. Then change it to `published` in a pull request there.
+- `maintainers: [trakhimenok]` mirrors `tools/maintainers.json`.
 - No `meaning_graph` line: the manifest has no `meaning`.
 
-Then, in the Directory checkout (Node 24, as its `package.json` requires):
+To change the record, in a checkout of `openvaultdb/directory` (Node 24):
 
 ```sh
-ingitdb validate --path .          # the Directory is an inGitDB database too
+ingitdb validate --path .
 npm ci && npm run index            # regenerates index.json; commit it
-npm run check
+npm run check && npm test
 ```
-
-and commit the record together with the regenerated `index.json`.
 
 ## (d) What the registry does not satisfy yet
 
 | Directory expectation | Status |
 |---|---|
 | Static checks of record, `OVDB.md`, manifest, model, recordsets | Satisfied (checker run offline: 0 problems, 0 warnings) |
-| Pinned commit is on the default branch of the public repository | Satisfied once `<COMMIT>` names a pushed commit of `main` that contains the publisher files |
-| Deployment at `deployment.url` answers | **No.** Nothing is deployed; blocked as described in (b) |
-| Discovery document on the canonical origin | **No.** `openflange.com` is not live |
+| Pinned commit is on the default branch of the public repository | Satisfied (`1a0dd28`) |
+| Deployment at `deployment.url` answers | **No** (404 on 2026-12-03); needs steps 4 and 5 |
+| Discovery document on the canonical origin | **No.** 404 on 2026-12-03; publish it only after step 5 |
 | Canonical `url` answers | **No.** Same reason |
 | MeaningGraph annotation (`meaning:` in the manifest, `meaning_graph:` in the record) | **Not provided.** It needs a meaning file in this repository and a graph registered in `meaninggraph/registry`. The Directory accepts a model-only listing; the consequence is that no field of the registry is linked to a concept, so the registry does not appear in concept-based navigation between the Directory and meaninggraph.io |
 | ModelSpec registry address (`model.address`) | Not registered; optional |
@@ -240,30 +259,20 @@ and commit the record together with the regenerated `index.json`.
 
 ## Verification
 
-All of this was run locally; none of it contacts a deployment.
+Run locally on 2026-12-03; none of it contacts the live deployment.
 
 ```sh
-# 1. inGitDB (CLI v0.71.1, release checksum verified)
-ingitdb validate --path .
-
-# 2. Registry tooling, including tests that keep ovdb.yaml, the model, the
-#    collection definitions and the JSON Schemas in step
-(cd tools && INGITDB_CLI=/path/to/ingitdb pnpm test)
+ingitdb validate --path .                             # 17 records valid in 2 collections
+(cd tools && INGITDB_CLI=/path/to/ingitdb pnpm test)  # 178 tests pass
+node tools/build-ovdb-export.mjs --check              # ovdb/export is up to date (16 pipes, 1 publisher)
 ```
 
-3. The Directory's own checker. A harness outside both repositories imports
-   an unmodified copy of `openvaultdb/directory/scripts/lib/` (commit
-   `70eb60d`), builds a temporary Directory containing its collection
-   definitions, its maintainers and the single record above with `<COMMIT>`
-   set to this repository's local `HEAD`, maps
-   `https://github.com/openflange/registry` to the local clone, and runs
-   `buildIndex` then `checkDirectory`. Result: `1 database record(s),
-   0 problem(s), 0 warning(s)`; `ingitdb validate` on that temporary Directory
-   also passes.
-
-Limits of that run: it used Node 22 (the Directory asks for Node 24) with this
-repository's `yaml`/`ajv` versions rather than the Directory's lockfile; the
-Directory's `sources` records were left out because they need network
-registries; and the default-branch test was made against the local clone, not
-GitHub. It proves the files are acceptable, not that the registration pull
-request will pass CI unchanged.
+- The Directory's own checks on the registration record (`ingitdb validate`,
+  `npm run check`: "ok: 7 databases checked") passed in a checkout of
+  `openvaultdb/directory` with the record added, and its site generator built
+  the registry page from the new index.
+- OpenVaultDB Cloud, built from pull request #83 with only this provider and
+  the export read from a local checkout: `prepare_providers.py` accepted the
+  export, and the server answered 200 for the database page, the API
+  descriptor, a TugQL query on `pipes`, a record read and both collection
+  pages. This is a local run of the server, not the deployment.
