@@ -1,0 +1,4 @@
+# The OpenFlange registry is an inGitDB database (https://ingitdb.com).
+# Collection id -> directory that holds its .collection/definition.yaml.
+pipes: pipes
+publishers: publishers

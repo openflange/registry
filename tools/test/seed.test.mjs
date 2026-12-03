@@ -79,7 +79,7 @@ test('a missing checkout yields only placeholders', (t) => {
 test('generated seeds validate, and verify offline against the checkout through --mirror', async (t) => {
   const src = checkout(t);
   const seeds = generateSeeds(config, src);
-  const root = writeTree(tmpDir(t), { 'publishers/openflange.yaml': publisher('openflange'), ...Object.fromEntries(seeds.map((s) => [s.file, s.text])) });
+  const root = writeTree(tmpDir(t), { 'publishers/$records/openflange.yaml': publisher('openflange'), ...Object.fromEntries(seeds.map((s) => [s.file, s.text])) });
   const allow = new Set(seeds.map((s) => `openflange/${s.name}`));
   const r = validateRegistry(root, { unpublishedAllowlist: allow });
   assert.deepEqual(codes(r.problems), []);
@@ -117,7 +117,7 @@ test('CLI: writes files, --check detects drift', (t) => {
   const first = run();
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /--mirror https:\/\/raw\.githubusercontent\.com\/openflange\/openflange-go\/0{40}\/=/);
-  assert.ok(fs.existsSync(path.join(root, 'pipes/openflange/lowercase.yaml')));
+  assert.ok(fs.existsSync(path.join(root, 'pipes/$records/openflange~2Flowercase.yaml')));
   assert.equal(run('--check').status, 0);
   fs.appendFileSync(path.join(src, 'examples/email/pipes/lowercase/OPENFLANGE.md'), 'drift\n');
   assert.equal(run('--check').status, 1);

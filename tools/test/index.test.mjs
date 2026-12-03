@@ -69,7 +69,7 @@ test('add → change → remove: the index follows the repository and rebuilds a
   assert.equal(read(root, 'index.json'), baseline.json);
 
   // add
-  writeTree(root, { 'pipes/acme/extra.yaml': entry('acme', 'extra', { languages: ['r'] }) });
+  writeTree(root, { 'pipes/$records/acme~2Fextra.yaml': entry('acme', 'extra', { languages: ['r'] }) });
   assert.equal(build(root).status, 0);
   assert.deepEqual(ids(root), ['acme/extra', 'acme/hello']);
   assert.equal(JSON.parse(read(root, 'facets.json')).facets.languages.find((f) => f.value === 'r').count, 1);
@@ -77,7 +77,7 @@ test('add → change → remove: the index follows the repository and rebuilds a
   // change: new version + description
   const changed = entry('acme', 'extra', { languages: ['r'], description: 'Changed.' });
   changed.versions.push({ version: '0.2.0', manifest: manifestUrl('acme', 'extra', SHA_B), revision: SHA_B, integrity: 'sha256-' + '2'.repeat(64) });
-  writeTree(root, { 'pipes/acme/extra.yaml': changed });
+  writeTree(root, { 'pipes/$records/acme~2Fextra.yaml': changed });
   assert.equal(build(root).status, 0);
   const pipe = JSON.parse(read(root, 'index.json')).pipes.find((p) => p.id === 'acme/extra');
   assert.equal(pipe.latest, '0.2.0');
@@ -85,7 +85,7 @@ test('add → change → remove: the index follows the repository and rebuilds a
   assert.equal(pipe.versions.length, 2);
 
   // remove: gone from every artifact, and the result equals the baseline byte for byte
-  fs.rmSync(path.join(root, 'pipes/acme/extra.yaml'));
+  fs.rmSync(path.join(root, 'pipes/$records/acme~2Fextra.yaml'));
   assert.equal(build(root).status, 0);
   assert.equal(read(root, 'index.json'), baseline.json);
   assert.equal(read(root, 'index.ndjson'), baseline.ndjson);
@@ -103,7 +103,7 @@ test('an invalid registry builds nothing and keeps the previous output', (t) => 
   const root = validRegistry(t);
   assert.equal(build(root).status, 0);
   const before = read(root, 'index.json');
-  writeTree(root, { 'pipes/acme/bad.yaml': entry('acme', 'bad', { license: 'not spdx at all' }) });
+  writeTree(root, { 'pipes/$records/acme~2Fbad.yaml': entry('acme', 'bad', { license: 'not spdx at all' }) });
   const r = build(root);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /E_LICENSE/);
@@ -132,5 +132,5 @@ test('commit and generatedAt come from Git when available, so a commit builds re
 test('the output directory cannot be the registry itself', (t) => {
   const root = validRegistry(t);
   assert.equal(build(root, ['--out', root]).status, 2);
-  assert.ok(fs.existsSync(path.join(root, 'pipes/acme/hello.yaml')));
+  assert.ok(fs.existsSync(path.join(root, 'pipes/$records/acme~2Fhello.yaml')));
 });

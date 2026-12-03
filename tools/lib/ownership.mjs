@@ -1,14 +1,19 @@
 // Namespace ownership rules for pull requests.
 //
-// Ownership is ALWAYS judged against the BASE branch's publishers/ files: a
-// pull request cannot grant itself access by editing publishers/<x>.yaml.
+// Ownership is ALWAYS judged against the BASE branch's records of the
+// publishers collection (publishers/$records/<publisher>.yaml): a pull request
+// cannot grant itself access by editing its own publisher record.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseYamlSafe } from './yaml-safe.mjs';
-import { LOGIN_RE, NAME_RE, MAX_ENTRY_BYTES } from './registry.mjs';
+import { MAX_ENTRY_BYTES } from './registry.mjs';
+import { LOGIN_RE, parseRecordPath, publisherRecordPath } from './keys.mjs';
 import { safeFetch, SafeFetchError } from './safe-fetch.mjs';
 
-export const PROTECTED_PREFIXES = ['tools/', 'schemas/', '.github/'];
+// Paths that define how the registry is judged, built or published. A change by a non-maintainer is
+// flagged for maintainer review; CI always takes these from the base branch, never from the pull request.
+export const PROTECTED_PREFIXES = ['tools/', 'schemas/', '.github/', '.ingitdb/', 'pipes/.collection/', 'publishers/.collection/', 'model/'];
+export const PROTECTED_FILES = ['OVDB.md', 'ovdb.yaml', 'pipes/README.md', 'publishers/README.md'];
 
 /**
  * Parse a changed-file list. Accepts `git diff --name-status -z` output
@@ -58,12 +63,11 @@ export function classifyPath(p) {
   if (typeof p !== 'string' || p === '' || /[\u0000-\u001f\\"]/.test(p) || p.startsWith('/') || p.split('/').some((s) => s === '..' || s === '.' || s === '')) {
     return { kind: 'invalid' };
   }
-  let m = /^pipes\/([^/]+)\/([^/]+)\.yaml$/.exec(p);
-  if (m && LOGIN_RE.test(m[1]) && NAME_RE.test(m[2])) return { kind: 'entry', namespace: m[1], name: m[2] };
-  m = /^publishers\/([^/]+)\.yaml$/.exec(p);
-  if (m && LOGIN_RE.test(m[1])) return { kind: 'publisher', namespace: m[1] };
-  if (p.startsWith('pipes/') || p.startsWith('publishers/')) return { kind: 'invalid' };
-  if (PROTECTED_PREFIXES.some((x) => p.startsWith(x))) return { kind: 'protected' };
+  const record = parseRecordPath(p);
+  if (record?.kind === 'pipe') return { kind: 'entry', namespace: record.publisher, name: record.name };
+  if (record?.kind === 'publisher') return { kind: 'publisher', namespace: record.publisher };
+  if (PROTECTED_PREFIXES.some((x) => p.startsWith(x)) || PROTECTED_FILES.includes(p)) return { kind: 'protected' };
+  if (record?.kind === 'invalid' || p.startsWith('pipes/') || p.startsWith('publishers/')) return { kind: 'invalid' };
   return { kind: 'other' };
 }
 
@@ -183,9 +187,9 @@ export async function checkOwnership({ changes, author, baseDir, headDir, mainta
   for (const c of changes) {
     const cls = classifyPath(c.path);
     if (cls.kind === 'invalid') {
-      deny(c.path, 'not a valid registry path (expected pipes/<publisher>/<name>.yaml or publishers/<publisher>.yaml)');
+      deny(c.path, 'not a valid registry path (expected pipes/$records/<publisher>~2F<name>.yaml or publishers/$records/<publisher>.yaml)');
     } else if (cls.kind === 'protected') {
-      if (!isMaintainer) review.push({ path: c.path, reason: 'changes registry tooling, schemas or workflows: maintainer review required' });
+      if (!isMaintainer) review.push({ path: c.path, reason: 'changes registry tooling, schemas, collection definitions, the OVDB publisher files or workflows: maintainer review required' });
     } else if (cls.kind === 'other') {
       if (!isMaintainer) review.push({ path: c.path, reason: 'not registry data: maintainer review required' });
     } else {
@@ -198,22 +202,23 @@ export async function checkOwnership({ changes, author, baseDir, headDir, mainta
   const approvedNamespaces = new Set();
   for (const [ns, paths] of namespaces) {
     const denyAll = (reason) => paths.forEach((p) => deny(p, reason));
-    const base = readYaml(baseDir, `publishers/${ns}.yaml`);
+    const pubFile = publisherRecordPath(ns);
+    const base = readYaml(baseDir, pubFile);
     if (base === null) {
       if (isMaintainer) approvedNamespaces.add(ns);
-      else denyAll(`publishers/${ns}.yaml on the base branch is unreadable; only a maintainer can repair it`);
+      else denyAll(`${pubFile} on the base branch is unreadable; only a maintainer can repair it`);
       continue;
     }
     if (base !== undefined) {
       // Existing namespace: the author must already be an owner on the base branch.
       if (ownersOf(base).includes(login) || isMaintainer) approvedNamespaces.add(ns);
-      else denyAll(`${login} is not listed in owners of publishers/${ns}.yaml on the base branch`);
+      else denyAll(`${login} is not listed in owners of ${pubFile} on the base branch`);
       continue;
     }
     // Brand-new namespace.
-    const head = readYaml(headDir, `publishers/${ns}.yaml`);
+    const head = readYaml(headDir, pubFile);
     if (head === undefined || head === null) {
-      denyAll(`new namespace "${ns}": the pull request must add a valid publishers/${ns}.yaml`);
+      denyAll(`new namespace "${ns}": the pull request must add a valid ${pubFile}`);
       continue;
     }
     if (isMaintainer) {
@@ -221,11 +226,11 @@ export async function checkOwnership({ changes, author, baseDir, headDir, mainta
       continue;
     }
     if (!ownersOf(head).includes(login)) {
-      denyAll(`new namespace "${ns}": owners in publishers/${ns}.yaml must include the PR author ${login}`);
+      denyAll(`new namespace "${ns}": owners in ${pubFile} must include the PR author ${login}`);
       continue;
     }
     if (ns === login) {
-      if (head.type !== 'user') denyAll(`new namespace "${ns}" equals the author's login, so publishers/${ns}.yaml must say type: user`);
+      if (head.type !== 'user') denyAll(`new namespace "${ns}" equals the author's login, so ${pubFile} must say type: user`);
       else approvedNamespaces.add(ns);
       continue;
     }
@@ -239,7 +244,7 @@ export async function checkOwnership({ changes, author, baseDir, headDir, mainta
     if (!member) {
       denyAll(`new namespace "${ns}": it is neither ${login}'s own login nor a GitHub organisation where ${login} is a PUBLIC member (make the membership public, then re-run)`);
     } else if (head.type !== 'org') {
-      denyAll(`new namespace "${ns}" is a GitHub organisation, so publishers/${ns}.yaml must say type: org`);
+      denyAll(`new namespace "${ns}" is a GitHub organisation, so ${pubFile} must say type: org`);
     } else {
       approvedNamespaces.add(ns);
       notes.push(`${login} is a public member of the organisation ${ns}`);

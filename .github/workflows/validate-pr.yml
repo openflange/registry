@@ -1,7 +1,13 @@
 # Validates pull requests against the registry.
 #
-# STATUS: written, never executed — the openflange GitHub organisation and this
-# repository are not published yet.
+# STATUS: written, never executed on GitHub (no pull request has run it yet).
+# The same two validation layers were run locally; see README.md.
+#
+# Two layers, as in the OpenVaultDB Directory:
+#   1. inGitDB validates the records against the collection definitions
+#      (types, required columns, enums, lengths, foreign key, no unknown column).
+#   2. tools/validate.mjs and tools/check-ownership.mjs check what a column
+#      definition cannot say (identity, SemVer, URLs, pinning, integrity, ownership).
 #
 # Security model (see SECURITY.md):
 #   * Trigger is `pull_request`, NOT `pull_request_target`: for forks GitHub gives
@@ -9,10 +15,13 @@
 #   * The validator, schemas, allow-lists and their dependencies come from the
 #     BASE commit (`base/`). The pull request is checked out next to it (`pr/`)
 #     and is only ever READ as data. A PR that edits tools/ cannot change the
-#     code that judges it.
+#     code that judges it. The inGitDB collection definitions come from the base
+#     commit too: the PR's records are copied next to the base definitions and
+#     that copy is what inGitDB validates.
 #   * Nothing from `pr/` is installed, imported, sourced or executed.
-#   * Third-party actions are referenced by major tag; pin them to full commit
-#     SHAs before this workflow is enabled (tracked in SECURITY.md).
+#   * ingitdb/ingitdb-action is pinned to a full commit SHA. The other third-party
+#     actions are referenced by major tag; pin them to full commit SHAs too
+#     (tracked in SECURITY.md).
 name: Validate pull request
 
 on:
@@ -68,7 +77,7 @@ jobs:
         working-directory: base/tools
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Validate the registry as it would be after the merge
+      - name: Validate the registry as it would be after the merge (layer 2)
         # Offline checks cover every entry; manifests are fetched (bounded, HTTPS only,
         # SSRF-guarded) only for the entries this pull request adds or changes.
         run: >
@@ -77,6 +86,31 @@ jobs:
           --schemas base/schemas
           --fetch
           --fetch-files "$RUNNER_TEMP/changed-files"
+
+      - name: Assemble the inGitDB database to validate (base definitions, pull request records)
+        if: always() && steps.base.outputs.sha != ''
+        run: |
+          set -euo pipefail
+          mkdir -p 'ingitdb-check/pipes/$records' 'ingitdb-check/publishers/$records'
+          cp -R base/.ingitdb ingitdb-check/.ingitdb
+          cp -R base/pipes/.collection ingitdb-check/pipes/.collection
+          cp -R base/publishers/.collection ingitdb-check/publishers/.collection
+          # Regular files only: a symbolic link in the pull request is never followed
+          # (tools/validate.mjs above reports it, and anything else that is not a record).
+          for c in pipes publishers; do
+            if [ -d "pr/$c/\$records" ]; then
+              find "pr/$c/\$records" -maxdepth 1 -type f -name '*.yaml' -exec cp -t "ingitdb-check/$c/\$records" -- {} +
+            fi
+          done
+
+      - name: Validate with inGitDB (layer 1)
+        if: always() && steps.base.outputs.sha != ''
+        # Same action commit as openvaultdb/directory pins. It downloads the pinned CLI release,
+        # verifies its checksum and runs `ingitdb validate --path=ingitdb-check --safe-diagnostics`.
+        uses: ingitdb/ingitdb-action@ec621991c6ca57d45a252c7d140eea1624f42ab9
+        with:
+          cli-version: v0.71.1
+          database-root: ingitdb-check
 
       - name: Check namespace ownership
         if: always() && steps.base.outputs.sha != ''

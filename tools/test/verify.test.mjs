@@ -13,7 +13,7 @@ const PREFIX = `https://raw.githubusercontent.com/acme/pipes/${SHA_A}/`;
 function setup(t, manifest = manifestText(), entryOver = {}) {
   const e = entry('acme', 'hello', entryOver);
   if (!entryOver.versions) e.versions[0].integrity = integrityOf(manifest);
-  const dir = validRegistry(t, { 'pipes/acme/hello.yaml': e });
+  const dir = validRegistry(t, { 'pipes/$records/acme~2Fhello.yaml': e });
   const checkout = writeTree(tmpDir(t), { 'hello/OPENFLANGE.md': manifest });
   const { entries, problems } = validateRegistry(dir, { unpublishedAllowlist: new Set(['acme/hello']) });
   assert.deepEqual(codes(problems), []);
@@ -151,7 +151,7 @@ test('--fetch-files restricts verification to the listed entries', async (t) => 
     calls++;
     throw new Error('should not be called');
   };
-  const r = await verifyManifests(s.entries, { only: new Set(['pipes/acme/other.yaml']), fetchImpl });
+  const r = await verifyManifests(s.entries, { only: new Set(['pipes/$records/acme~2Fother.yaml']), fetchImpl });
   assert.equal(calls, 0);
   assert.equal(r.verified, 0);
 });

@@ -1,0 +1,140 @@
+# One record per pipe, keyed by its public registry id `<publisher>/<name>`.
+# Format openflange.org/registry/v0.1; README.md explains every column.
+#
+# The key holds a slash, so the collection declares `key_encoding: tilde-v1`:
+# the record of `acme/mask-email` is the file pipes/$records/acme~2Fmask-email.yaml
+# (`/` is written `~2F`; every reader shows the decoded key). Needs inGitDB CLI
+# v0.71 or newer (ingitdb-go v0.11+), as do the nested `columns`/`items` below.
+#
+# inGitDB checks what is declared here: types, required columns, enums,
+# lengths, the shape of `distribution`, of every item of `versions` and of the
+# deprecation objects, the foreign key publisher -> publishers, and that no
+# undeclared column is present. tools/validate.mjs checks what a column
+# definition cannot say: the key equals `<publisher>/<name>`, name and login
+# patterns, SemVer order and uniqueness, SPDX-looking licences, safe URLs and
+# paths, commit pinning, the per-type shape of `distribution`, and (with
+# --fetch) the manifest each version points at.
+titles:
+  en: Pipes
+
+record_file:
+  name: '{key}.yaml'
+  format: yaml
+  type: map[string]any
+  key_encoding: tilde-v1
+
+columns:
+  $ID:
+    type: string
+    min_length: 3
+    max_length: 104
+  spec:
+    type: string
+    required: true
+    enum: [openflange.org/registry/v0.1]
+  # The namespace: a record of the publishers collection.
+  publisher:
+    type: string
+    required: true
+    min_length: 1
+    max_length: 39
+    foreign_key: publishers
+  # Equals the manifest `id`; with `publisher` it forms the record key.
+  name:
+    type: string
+    required: true
+    min_length: 1
+    max_length: 64
+  title:
+    type: string
+    min_length: 1
+    max_length: 120
+  description:
+    type: string
+    min_length: 1
+    max_length: 2000
+  # SPDX expression of the pipe itself (this metadata is CC0-1.0).
+  license:
+    type: string
+    min_length: 1
+    max_length: 256
+  keywords:
+    type: '[]string'
+    max_length: 32
+    items: {type: string, min_length: 1, max_length: 40}
+  languages:
+    type: '[]string'
+    max_length: 32
+    items: {type: string, min_length: 1, max_length: 40}
+  runtimes:
+    type: '[]string'
+    max_length: 32
+    items: {type: string, min_length: 1, max_length: 40}
+  mediaTypes:
+    type: '[]string'
+    max_length: 32
+    items: {type: string, min_length: 3, max_length: 200}
+  distribution:
+    type: map[string]any
+    required: true
+    columns:
+      type:
+        type: string
+        required: true
+        enum: [git, npm, http, pypi, cran, oci]
+      url: {type: string, min_length: 12, max_length: 2048}
+      path: {type: string, min_length: 1, max_length: 1024}
+      package: {type: string, min_length: 1, max_length: 214}
+      ref: {type: string, min_length: 1, max_length: 200}
+  # false, true, or {reason, replacedBy}. inGitDB checks the object form;
+  # tools/validate.mjs refuses any other kind of value.
+  deprecated:
+    type: any
+    columns:
+      reason: {type: string, required: true, min_length: 1, max_length: 500}
+      replacedBy: {type: string, min_length: 3, max_length: 104}
+  # Version history, oldest first (ascending SemVer precedence).
+  versions:
+    type: '[]any'
+    required: true
+    min_length: 1
+    max_length: 500
+    items:
+      type: map[string]any
+      columns:
+        version: {type: string, required: true, min_length: 5, max_length: 256}
+        manifest: {type: string, required: true, min_length: 12, max_length: 2048}
+        revision: {type: string, min_length: 1, max_length: 128}
+        # sha256-<64 hex> of the manifest file bytes.
+        integrity: {type: string, required: true, length: 71}
+        # YYYY-MM-DD
+        publishedAt: {type: string, length: 10}
+        deprecated:
+          type: any
+          columns:
+            reason: {type: string, required: true, min_length: 1, max_length: 500}
+            replacedBy: {type: string, min_length: 3, max_length: 104}
+  # Only for the seed entries listed in tools/unpublished-allowlist.json: the
+  # repository the entry points at is not published yet.
+  x-openflange-unpublished:
+    type: map[string]any
+    columns:
+      reason: {type: string, required: true, min_length: 1, max_length: 500}
+      revision: {type: string, required: true, enum: [placeholder, local-commit]}
+      integrity: {type: string, required: true, enum: [placeholder, local-file]}
+
+columns_order:
+  - spec
+  - publisher
+  - name
+  - title
+  - description
+  - license
+  - keywords
+  - languages
+  - runtimes
+  - mediaTypes
+  - distribution
+  - deprecated
+  - versions
+  - x-openflange-unpublished

@@ -20,7 +20,7 @@ export function writeTree(dir, files) {
   for (const [rel, content] of Object.entries(files)) {
     const abs = path.join(dir, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, typeof content === 'string' || Buffer.isBuffer(content) ? content : stringify(content));
+    fs.writeFileSync(abs, typeof content === 'string' || Buffer.isBuffer(content) ? content : stringify(content, { defaultStringType: 'QUOTE_DOUBLE', defaultKeyType: 'PLAIN' }));
   }
   return dir;
 }
@@ -74,8 +74,8 @@ export function entry(pub = 'acme', name = 'hello', over = {}) {
 /** A minimal valid registry with acme/hello. */
 export function validRegistry(t, extra = {}) {
   return writeTree(tmpDir(t), {
-    'publishers/acme.yaml': publisher('acme'),
-    'pipes/acme/hello.yaml': entry('acme', 'hello'),
+    'publishers/$records/acme.yaml': publisher('acme'),
+    'pipes/$records/acme~2Fhello.yaml': entry('acme', 'hello'),
     ...extra,
   });
 }

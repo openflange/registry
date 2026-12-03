@@ -7,7 +7,7 @@ import { validateRegistry, formatProblem } from '../lib/registry.mjs';
 import { tmpDir, writeTree, validRegistry, entry, publisher, manifestUrl, codes, SHA_A, SHA_B } from './helpers.mjs';
 
 const errorsOf = (dir, opts) => codes(validateRegistry(dir, opts).problems);
-const withEntry = (t, over, files = {}) => validRegistry(t, { 'pipes/acme/hello.yaml': entry('acme', 'hello', over), ...files });
+const withEntry = (t, over, files = {}) => validRegistry(t, { 'pipes/$records/acme~2Fhello.yaml': entry('acme', 'hello', over), ...files });
 
 test('a valid registry has no problems', (t) => {
   const r = validateRegistry(validRegistry(t));
@@ -18,11 +18,11 @@ test('a valid registry has no problems', (t) => {
 test('all distribution types validate', (t) => {
   const v = (name) => [{ version: '1.0.0', manifest: `https://cdn.example.com/${name}/1.0.0/OPENFLANGE.md`, integrity: `sha256-${'1'.repeat(64)}` }];
   const dir = validRegistry(t, {
-    'pipes/acme/n.yaml': entry('acme', 'n', { distribution: { type: 'npm', package: '@acme/pipe-n' }, versions: v('n') }),
-    'pipes/acme/h.yaml': entry('acme', 'h', { distribution: { type: 'http', url: 'https://pipes.example.com/v1' }, versions: v('h') }),
-    'pipes/acme/p.yaml': entry('acme', 'p', { distribution: { type: 'pypi', package: 'acme-pipe' }, versions: v('p') }),
-    'pipes/acme/c.yaml': entry('acme', 'c', { distribution: { type: 'cran', package: 'acmePipe' }, versions: v('c') }),
-    'pipes/acme/o.yaml': entry('acme', 'o', { distribution: { type: 'oci', url: 'https://ghcr.io/acme/pipe' }, versions: v('o') }),
+    'pipes/$records/acme~2Fn.yaml': entry('acme', 'n', { distribution: { type: 'npm', package: '@acme/pipe-n' }, versions: v('n') }),
+    'pipes/$records/acme~2Fh.yaml': entry('acme', 'h', { distribution: { type: 'http', url: 'https://pipes.example.com/v1' }, versions: v('h') }),
+    'pipes/$records/acme~2Fp.yaml': entry('acme', 'p', { distribution: { type: 'pypi', package: 'acme-pipe' }, versions: v('p') }),
+    'pipes/$records/acme~2Fc.yaml': entry('acme', 'c', { distribution: { type: 'cran', package: 'acmePipe' }, versions: v('c') }),
+    'pipes/$records/acme~2Fo.yaml': entry('acme', 'o', { distribution: { type: 'oci', url: 'https://ghcr.io/acme/pipe' }, versions: v('o') }),
   });
   assert.deepEqual(validateRegistry(dir).problems, []);
 });
@@ -30,7 +30,7 @@ test('all distribution types validate', (t) => {
 test('schema: missing required fields, unknown keys and wrong spec are rejected', (t) => {
   const e = entry();
   delete e.versions;
-  assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/acme/hello.yaml': e })), ['E_SCHEMA']);
+  assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/$records/acme~2Fhello.yaml': e })), ['E_SCHEMA']);
   assert.ok(errorsOf(withEntry(t, { surprise: 1 })).includes('E_SCHEMA'));
   assert.ok(errorsOf(withEntry(t, { spec: 'openflange.org/registry/v9' })).includes('E_SCHEMA'));
   assert.ok(errorsOf(withEntry(t, { versions: [] })).includes('E_SCHEMA'));
@@ -44,38 +44,44 @@ test('schema: unknown distribution type is rejected', (t) => {
 });
 
 test('file name must match publisher and name', (t) => {
-  assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/acme/hello.yaml': entry('acme', 'goodbye') })), ['E_FILENAME']);
-  assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/acme/hello.yaml': entry('other', 'hello') })), ['E_FILENAME']);
+  assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/$records/acme~2Fhello.yaml': entry('acme', 'goodbye') })), ['E_FILENAME']);
+  assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/$records/acme~2Fhello.yaml': entry('other', 'hello') })), ['E_FILENAME']);
 });
 
-test('uppercase names, wrong extensions and stray files are rejected', (t) => {
-  assert.ok(errorsOf(validRegistry(t, { 'pipes/acme/Hello2.yaml': entry('acme', 'Hello2') })).includes('E_FILENAME'));
-  assert.ok(errorsOf(validRegistry(t, { 'pipes/acme/other.yml': entry('acme', 'other') })).includes('E_LAYOUT'));
-  assert.ok(errorsOf(validRegistry(t, { 'pipes/acme/nested/deep.yaml': entry('acme', 'deep') })).includes('E_LAYOUT'));
-  assert.ok(errorsOf(validRegistry(t, { 'pipes/stray.yaml': entry('acme', 'stray') })).includes('E_LAYOUT'));
+test('uppercase names, wrong extensions, undecodable names and stray files are rejected', (t) => {
+  const R = 'pipes/$records';
+  assert.ok(errorsOf(validRegistry(t, { [`${R}/acme~2FHello2.yaml`]: entry('acme', 'Hello2') })).includes('E_FILENAME'));
+  assert.ok(errorsOf(validRegistry(t, { [`${R}/acme~2Fother.yml`]: entry('acme', 'other') })).includes('E_LAYOUT'));
+  assert.ok(errorsOf(validRegistry(t, { [`${R}/acme~2Fnested/deep.yaml`]: entry('acme', 'deep') })).includes('E_LAYOUT'));
+  assert.ok(errorsOf(validRegistry(t, { [`${R}/stray.yaml`]: entry('acme', 'stray') })).includes('E_FILENAME')); // no publisher in the key
+  assert.ok(errorsOf(validRegistry(t, { [`${R}/acme~2fother.yaml`]: entry('acme', 'other') })).includes('E_FILENAME')); // ~2f is not the canonical encoding
+  assert.ok(errorsOf(validRegistry(t, { [`${R}/acme other.yaml`]: entry('acme', 'other') })).includes('E_FILENAME'));
+  assert.ok(errorsOf(validRegistry(t, { [`${R}/acme~2Fa~2Fb.yaml`]: entry('acme', 'a') })).includes('E_FILENAME')); // two slashes
+  // the pre-inGitDB layout is refused, not silently ignored
+  assert.ok(errorsOf(validRegistry(t, { 'pipes/acme/old.yaml': entry('acme', 'old') })).includes('E_LAYOUT'));
+  assert.ok(errorsOf(validRegistry(t, { 'publishers/stray.yaml': publisher('stray') })).includes('E_LAYOUT'));
+  // collection definitions and a collection README are part of the layout
+  assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/.collection/definition.yaml': 'x: 1\n', 'pipes/README.md': '# Pipes\n', 'publishers/.collection/definition.yaml': 'x: 1\n' })), []);
 });
 
 test('uniqueness is case-insensitive', (t) => {
-  // Case-only duplicates need a case-sensitive file system; skip the directory variant where unavailable.
-  const dir = validRegistry(t, { 'pipes/acme/hello.yml': entry('acme', 'hello') });
+  const dir = validRegistry(t, { 'pipes/$records/acme~2Fhello.yml': entry('acme', 'hello') });
   assert.ok(errorsOf(dir).includes('E_DUPLICATE'));
+  // Case-only duplicates need a case-sensitive file system; skipped where unavailable.
   const dir2 = validRegistry(t);
-  fs.mkdirSync(path.join(dir2, 'pipes/Acme'), { recursive: true });
-  if (fs.readdirSync(path.join(dir2, 'pipes')).length === 2) {
-    writeTree(dir2, { 'pipes/Acme/hello.yaml': entry('acme', 'hello') });
-    assert.ok(errorsOf(dir2).includes('E_DUPLICATE'));
-  }
+  fs.writeFileSync(path.join(dir2, 'pipes/$records/Acme~2Fhello.yaml'), 'x: 1\n');
+  if (fs.readdirSync(path.join(dir2, 'pipes/$records')).length === 2) assert.ok(errorsOf(dir2).includes('E_DUPLICATE'));
 });
 
 test('symbolic links are rejected and never followed', (t) => {
   const dir = validRegistry(t);
-  fs.symlinkSync('/etc/hostname', path.join(dir, 'pipes/acme/link.yaml'));
+  fs.symlinkSync('/etc/hostname', path.join(dir, 'pipes/$records/acme~2Flink.yaml'));
   assert.ok(errorsOf(dir).includes('E_LAYOUT'));
 });
 
 test('unsafe YAML in an entry is rejected', (t) => {
   for (const text of ['a: &x 1\nb: *x\n', 'spec: openflange.org/registry/v0.1\nspec: again\n', 'x: !!js/function "f"\n', '- just\n- a list\n']) {
-    assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/acme/hello.yaml': text })), ['E_YAML']);
+    assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/$records/acme~2Fhello.yaml': text })), ['E_YAML']);
   }
 });
 
@@ -127,7 +133,7 @@ test('unsafe references are rejected (never fetched)', (t) => {
 test('deprecation shape', (t) => {
   assert.deepEqual(errorsOf(withEntry(t, { deprecated: true })), []);
   assert.deepEqual(errorsOf(withEntry(t, { deprecated: { reason: 'superseded' } })), []);
-  assert.deepEqual(errorsOf(withEntry(t, { deprecated: { reason: 'superseded', replacedBy: 'acme/hello2' } }, { 'pipes/acme/hello2.yaml': entry('acme', 'hello2') })), []);
+  assert.deepEqual(errorsOf(withEntry(t, { deprecated: { reason: 'superseded', replacedBy: 'acme/hello2' } }, { 'pipes/$records/acme~2Fhello2.yaml': entry('acme', 'hello2') })), []);
   assert.ok(errorsOf(withEntry(t, { deprecated: 'yes' })).includes('E_SCHEMA'));
   assert.ok(errorsOf(withEntry(t, { deprecated: { replacedBy: 'acme/hello2' } })).includes('E_SCHEMA')); // reason required
   assert.ok(errorsOf(withEntry(t, { deprecated: { reason: 'x', replacedBy: 'not an id' } })).includes('E_SCHEMA'));
@@ -137,19 +143,19 @@ test('deprecation shape', (t) => {
   assert.deepEqual(codes(dangling, 'warning'), ['W_DEPRECATION']);
   const e = entry();
   e.versions[0].deprecated = { reason: 'security fix in 0.1.1' };
-  assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/acme/hello.yaml': e })), []);
+  assert.deepEqual(errorsOf(validRegistry(t, { 'pipes/$records/acme~2Fhello.yaml': e })), []);
 });
 
 test('publisher files: required, matching, well formed', (t) => {
   const dir = validRegistry(t);
-  fs.rmSync(path.join(dir, 'publishers/acme.yaml'));
+  fs.rmSync(path.join(dir, 'publishers/$records/acme.yaml'));
   assert.deepEqual(errorsOf(dir), ['E_PUBLISHER']);
-  assert.ok(errorsOf(validRegistry(t, { 'publishers/acme.yaml': publisher('other') })).includes('E_FILENAME'));
-  assert.ok(errorsOf(validRegistry(t, { 'publishers/acme.yaml': publisher('acme', { owners: [] }) })).includes('E_SCHEMA'));
-  assert.ok(errorsOf(validRegistry(t, { 'publishers/acme.yaml': publisher('acme', { type: 'team' }) })).includes('E_SCHEMA'));
-  assert.ok(errorsOf(validRegistry(t, { 'publishers/acme.yaml': publisher('acme', { owners: ['Alice'] }) })).includes('E_SCHEMA'));
-  assert.ok(errorsOf(validRegistry(t, { 'publishers/bob.yaml': publisher('bob', { type: 'user', owners: ['bob', 'eve'] }) })).includes('E_PUBLISHER'));
-  assert.deepEqual(errorsOf(validRegistry(t, { 'publishers/bob.yaml': publisher('bob', { type: 'user', owners: ['bob'] }) })), []);
+  assert.ok(errorsOf(validRegistry(t, { 'publishers/$records/acme.yaml': publisher('other') })).includes('E_FILENAME'));
+  assert.ok(errorsOf(validRegistry(t, { 'publishers/$records/acme.yaml': publisher('acme', { owners: [] }) })).includes('E_SCHEMA'));
+  assert.ok(errorsOf(validRegistry(t, { 'publishers/$records/acme.yaml': publisher('acme', { type: 'team' }) })).includes('E_SCHEMA'));
+  assert.ok(errorsOf(validRegistry(t, { 'publishers/$records/acme.yaml': publisher('acme', { owners: ['Alice'] }) })).includes('E_SCHEMA'));
+  assert.ok(errorsOf(validRegistry(t, { 'publishers/$records/bob.yaml': publisher('bob', { type: 'user', owners: ['bob', 'eve'] }) })).includes('E_PUBLISHER'));
+  assert.deepEqual(errorsOf(validRegistry(t, { 'publishers/$records/bob.yaml': publisher('bob', { type: 'user', owners: ['bob'] }) })), []);
 });
 
 test('the unpublished marker is only accepted for allow-listed seed entries', (t) => {
@@ -169,7 +175,7 @@ test('CLI: exit codes and JSON output', (t) => {
   const bad = withEntry(t, { license: 'nope nope' });
   const r = spawnSync(process.execPath, [cli, '--root', bad], { encoding: 'utf8' });
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /ERROR {3}pipes\/acme\/hello\.yaml: \[E_LICENSE\]/);
+  assert.match(r.stdout, /ERROR {3}pipes\/\$records\/acme~2Fhello\.yaml: \[E_LICENSE\]/);
   assert.equal(spawnSync(process.execPath, [cli, '--bogus'], { encoding: 'utf8' }).status, 2);
 });
 
@@ -186,4 +192,13 @@ test('submitted strings cannot forge log lines or workflow commands', (t) => {
   assert.equal(lines[0].includes('\n'), false);
   assert.equal(lines[0].includes('\u001b'), false);
   assert.match(lines[0], /MIT\\u000a::error::forged\\u001b/);
+});
+
+test('an unquoted publishedAt is refused (inGitDB would read a timestamp)', (t) => {
+  const dir = validRegistry(t);
+  const file = path.join(dir, 'pipes/$records/acme~2Fhello.yaml');
+  const text = fs.readFileSync(file, 'utf8');
+  assert.match(text, /publishedAt/);
+  fs.writeFileSync(file, text.replace(/publishedAt:\s*["']?(\d{4}-\d{2}-\d{2})["']?/, 'publishedAt: $1'));
+  assert.ok(errorsOf(dir).includes('E_QUOTE'));
 });

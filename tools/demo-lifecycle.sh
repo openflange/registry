@@ -2,6 +2,8 @@
 # Demonstrates add -> change -> remove of a registry entry and asserts that the
 # generated index follows each step. Works on a temporary COPY of the registry;
 # the real working tree is never modified. Needs: bash, node 22, git, jq.
+# With INGITDB_CLI set (or `ingitdb` on PATH) every step is also validated by
+# the real inGitDB CLI.
 #
 #   bash tools/demo-lifecycle.sh
 set -euo pipefail
@@ -14,6 +16,11 @@ REG="$WORK/registry"      # the copy of the registry data
 SRC="$WORK/pipe-source"   # stands in for the publisher's own repository
 SHA1=1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a
 SHA2=2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b
+# The registry is an inGitDB database: the record key demo-publisher/hello is the file below (tilde-v1).
+ENTRY='pipes/$records/demo-publisher~2Fhello.yaml'
+PUBLISHER='publishers/$records/demo-publisher.yaml'
+# Optional first validation layer: the real inGitDB CLI (INGITDB_CLI=/path/to/ingitdb, or `ingitdb` on PATH).
+INGITDB="${INGITDB_CLI:-$(command -v ingitdb || true)}"
 
 step() { printf '\n== %s\n' "$*"; }
 pass() { printf '   PASS  %s\n' "$*"; }
@@ -22,7 +29,11 @@ expect() { # expect <description> <actual> <expected>
   if [ "$2" = "$3" ]; then pass "$1 = $3"; else fail "$1: expected '$3', got '$2'"; fi
 }
 commit() { git -C "$REG" add -A && git -C "$REG" -c user.name=demo -c user.email=demo@example.com -c commit.gpgsign=false commit -q -m "$1"; }
-validate() { node "$TOOLS/validate.mjs" --root "$REG" "$@" | sed 's/^/   | /'; }
+ingitdb_validate() {
+  if [ -z "$INGITDB" ]; then echo "   | (inGitDB CLI not found: set INGITDB_CLI to run the inGitDB layer; skipped)"; return 0; fi
+  "$INGITDB" validate --path "$REG" --safe-diagnostics 2>&1 | grep -E 'Validated|invalid|rror' | sed 's/^/   | ingitdb: /'
+}
+validate() { ingitdb_validate; node "$TOOLS/validate.mjs" --root "$REG" "$@" | sed 's/^/   | /'; }
 build() { node "$TOOLS/build-index.mjs" --root "$REG" | sed "s#$WORK#<tmp>#; s/^/   | /"; }
 ids() { jq -c '[.pipes[].id]' "$REG/dist/index.json"; }
 pipe() { jq -r --arg id demo-publisher/hello ".pipes[] | select(.id == \$id) | $1" "$REG/dist/index.json"; }
@@ -53,11 +64,11 @@ version_block() { # version_block <version> <sha> <manifest file>
     manifest: https://raw.githubusercontent.com/demo-publisher/pipes/$2/hello/OPENFLANGE.md
     revision: "$2"
     integrity: $(integrity "$3")
-    publishedAt: 2026-12-03
+    publishedAt: "2026-12-03"
 EOF
 }
 entry() { # entry <description> <version blocks>
-  cat > "$REG/pipes/demo-publisher/hello.yaml" <<EOF
+  cat > "$REG/$ENTRY" <<EOF
 spec: openflange.org/registry/v0.1
 publisher: demo-publisher
 name: hello
@@ -77,7 +88,8 @@ MIRRORS=(--mirror "https://raw.githubusercontent.com/demo-publisher/pipes/$SHA1/
 
 step "0. Copy the registry data to a temporary directory and build the baseline index"
 mkdir -p "$REG"
-cp -R "$REPO/pipes" "$REPO/publishers" "$REG/"
+cp -R "$REPO/pipes" "$REPO/publishers" "$REPO/.ingitdb" "$REG/"
+printf 'dist/\n' > "$REG/.gitignore"
 git -C "$REG" init -q
 commit "baseline"
 build
@@ -87,10 +99,9 @@ BASE_PIPES_SHA="$(jq -c '.pipes' "$REG/dist/index.json" | sha256sum | cut -d' ' 
 echo "   baseline: $BASE_COUNT pipe(s): $BASE_IDS"
 expect "demo-publisher/hello present before add" "$(jq '[.pipes[] | select(.id == "demo-publisher/hello")] | length' "$REG/dist/index.json")" "0"
 
-step "1. ADD pipes/demo-publisher/hello.yaml (+ publishers/demo-publisher.yaml), version 0.1.0"
+step "1. ADD $ENTRY (+ $PUBLISHER), version 0.1.0"
 manifest 0.1.0 "$SRC/v1"
-mkdir -p "$REG/pipes/demo-publisher"
-cat > "$REG/publishers/demo-publisher.yaml" <<EOF
+cat > "$REG/$PUBLISHER" <<EOF
 spec: openflange.org/registry/v0.1
 publisher: demo-publisher
 type: user
@@ -98,8 +109,8 @@ owners: [demo-publisher]
 EOF
 entry "Says hello." "$(version_block 0.1.0 "$SHA1" "$SRC/v1/hello/OPENFLANGE.md")"
 commit "add demo-publisher/hello 0.1.0"
-validate --fetch --fetch-files <(printf 'A\tpipes/demo-publisher/hello.yaml\n') "${MIRRORS[@]}"
-printf 'A\tpipes/demo-publisher/hello.yaml\nA\tpublishers/demo-publisher.yaml\n' > "$WORK/changed.txt"
+validate --fetch --fetch-files <(printf 'A\t%s\n' "$ENTRY") "${MIRRORS[@]}"
+printf 'A\t%s\nA\t%s\n' "$ENTRY" "$PUBLISHER" > "$WORK/changed.txt"
 git -C "$REG" worktree add -q "$WORK/base" HEAD~1
 node "$TOOLS/check-ownership.mjs" --base "$WORK/base" --head "$REG" --changed-files "$WORK/changed.txt" --author demo-publisher --dry-run | sed 's/^/   | /'
 build
@@ -116,7 +127,7 @@ manifest 0.2.0 "$SRC/v2"
 entry "Says hello, politely." "$(version_block 0.1.0 "$SHA1" "$SRC/v1/hello/OPENFLANGE.md")
 $(version_block 0.2.0 "$SHA2" "$SRC/v2/hello/OPENFLANGE.md")"
 commit "demo-publisher/hello 0.2.0"
-validate --fetch --fetch-files <(printf 'M\tpipes/demo-publisher/hello.yaml\n') "${MIRRORS[@]}"
+validate --fetch --fetch-files <(printf 'M\t%s\n' "$ENTRY") "${MIRRORS[@]}"
 build
 expect "pipe count" "$(jq '.pipes | length' "$REG/dist/index.json")" "$((BASE_COUNT + 1))"
 expect "latest" "$(pipe .latest)" "0.2.0"
@@ -126,14 +137,25 @@ expect "ndjson latest" "$(grep '"id":"demo-publisher/hello"' "$REG/dist/index.nd
 
 step "2b. A tampered manifest is caught by the integrity check (expected failure)"
 echo "tampered" >> "$SRC/v2/hello/OPENFLANGE.md"
-if node "$TOOLS/validate.mjs" --root "$REG" --fetch --fetch-files <(printf 'M\tpipes/demo-publisher/hello.yaml\n') "${MIRRORS[@]}" > "$WORK/tamper.log" 2>&1; then
+if node "$TOOLS/validate.mjs" --root "$REG" --fetch --fetch-files <(printf 'M\t%s\n' "$ENTRY") "${MIRRORS[@]}" > "$WORK/tamper.log" 2>&1; then
   fail "validation accepted a tampered manifest"
 fi
 grep E_INTEGRITY "$WORK/tamper.log" | cut -c1-150 | sed 's/^/   | /'
 pass "validate --fetch exited non-zero with E_INTEGRITY"
 
+step "2c. inGitDB refuses a pipe whose publisher record does not exist (foreign key; expected failure)"
+if [ -z "$INGITDB" ]; then
+  echo "   SKIP  inGitDB CLI not found (set INGITDB_CLI)"
+else
+  mv "$REG/$PUBLISHER" "$WORK/publisher.bak"
+  if "$INGITDB" validate --path "$REG" --safe-diagnostics > "$WORK/fk.log" 2>&1; then fail "ingitdb validate accepted a dangling publisher reference"; fi
+  grep -iE 'foreign|publisher' "$WORK/fk.log" | head -2 | cut -c1-200 | sed 's/^/   | /'
+  mv "$WORK/publisher.bak" "$REG/$PUBLISHER"
+  pass "ingitdb validate exited non-zero"
+fi
+
 step "3. REMOVE the entry and its publisher file"
-git -C "$REG" rm -q pipes/demo-publisher/hello.yaml publishers/demo-publisher.yaml
+git -C "$REG" rm -q "$ENTRY" "$PUBLISHER"
 commit "remove demo-publisher/hello"
 validate
 build

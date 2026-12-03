@@ -1,4 +1,4 @@
-// Loading and offline validation of a registry working tree.
+// Loading and offline validation of a registry working tree (an inGitDB database).
 // Nothing here touches the network or executes submitted content.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +8,9 @@ import { parseYamlSafe, YamlSafeError } from './yaml-safe.mjs';
 import { parseSemver, compareSemver } from './semver.mjs';
 import { looksLikeSpdx } from './spdx.mjs';
 import { checkSafeUrl, checkSafeRelativePath } from './net-safety.mjs';
+import { PIPES_DIR, PUBLISHERS_DIR, LOGIN_RE, NAME_RE, parseRecordPath, publisherRecordPath } from './keys.mjs';
+
+export { LOGIN_RE, NAME_RE };
 
 const Ajv2020 = AjvModule.default ?? AjvModule;
 
@@ -16,8 +19,6 @@ export const MAX_ENTRY_BYTES = 256 * 1024;
 export const UNPUBLISHED_KEY = 'x-openflange-unpublished';
 export const TOOLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_SCHEMAS_DIR = path.resolve(TOOLS_DIR, '..', 'schemas');
-export const LOGIN_RE = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/;
-export const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const FULL_SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 export function loadSchemas(schemasDir = DEFAULT_SCHEMAS_DIR) {
@@ -102,6 +103,10 @@ function readYamlFile(root, rel, problems) {
   } catch {
     problems.push({ level: 'error', file: rel, code: 'E_YAML', message: 'file is not valid UTF-8' });
     return undefined;
+  }
+  // inGitDB reads YAML 1.1: an unquoted 2026-12-03 is a timestamp there, not the string the column declares.
+  if (/(?:^|[\s{,])publishedAt:\s*\d{4}-\d{2}-\d{2}\s*(?:[,}#]|$)/m.test(text)) {
+    problems.push({ level: 'error', file: rel, code: 'E_QUOTE', message: 'publishedAt must be quoted ("2026-12-03"): unquoted, inGitDB reads a timestamp instead of a string' });
   }
   try {
     const data = parseYamlSafe(text, { maxBytes: MAX_ENTRY_BYTES });
@@ -192,7 +197,9 @@ function checkEntry(entry, rel, problems) {
 }
 
 /**
- * Load and validate everything under <root>/pipes and <root>/publishers.
+ * Load and validate the records of the two inGitDB collections: <root>/pipes/$records and
+ * <root>/publishers/$records. (inGitDB itself validates them against the collection definitions;
+ * this is the second layer, for what a column definition cannot express.)
  * @returns {{problems: object[], entries: object[], publishers: Map<string, object>}}
  *   entries: [{file, id, data}] for entries that passed the schema.
  */
@@ -202,30 +209,44 @@ export function validateRegistry(root, { schemasDir = DEFAULT_SCHEMAS_DIR, unpub
   const entries = [];
   const publishers = new Map();
 
-  // --- publishers/<login>.yaml
   const seenLower = new Map();
-  for (const rel of walk(root, 'publishers', problems, 0)) {
-    const base = path.posix.basename(rel);
-    if (base === '.gitkeep') continue;
+  const collide = (rel) => {
     const lower = rel.toLowerCase().replace(/\.ya?ml$/, '');
     if (seenLower.has(lower)) problems.push({ level: 'error', file: rel, code: 'E_DUPLICATE', message: `collides (case-insensitively) with ${seenLower.get(lower)}` });
     else seenLower.set(lower, rel);
-    if (!base.endsWith('.yaml')) {
-      problems.push({ level: 'error', file: rel, code: 'E_LAYOUT', message: 'publisher files must be named publishers/<publisher>.yaml' });
+  };
+  // Besides the inGitDB-managed directories, a collection directory may hold only its README.
+  for (const collection of ['pipes', 'publishers']) {
+    let dirents = [];
+    try {
+      dirents = fs.readdirSync(path.join(root, collection), { withFileTypes: true });
+    } catch {
+      /* a missing collection directory simply has no records */
+    }
+    for (const d of dirents) {
+      if (['.collection', '$records'].includes(d.name) && d.isDirectory()) continue;
+      if (d.name === 'README.md' && d.isFile()) continue;
+      problems.push({ level: 'error', file: `${collection}/${d.name}`, code: 'E_LAYOUT', message: `records live in ${collection}/$records/; this is not part of the inGitDB layout` });
+    }
+  }
+
+  // --- publishers/$records/<login>.yaml
+  for (const rel of walk(root, PUBLISHERS_DIR, problems, 0)) {
+    collide(rel);
+    const where = parseRecordPath(rel);
+    if (where.kind !== 'publisher') {
+      const yml = rel.endsWith('.yml');
+      problems.push({ level: 'error', file: rel, code: yml || !rel.endsWith('.yaml') ? 'E_LAYOUT' : 'E_FILENAME', message: where.reason });
       continue;
     }
-    const login = base.slice(0, -5);
-    if (!LOGIN_RE.test(login)) {
-      problems.push({ level: 'error', file: rel, code: 'E_FILENAME', message: `"${login}" is not a lowercase GitHub login` });
-      continue;
-    }
+    const login = where.publisher;
     const data = readYamlFile(root, rel, problems);
     if (data === undefined) continue;
     if (!schemas.publisher(data)) {
       for (const m of formatAjv(schemas.publisher.errors)) problems.push({ level: 'error', file: rel, code: 'E_SCHEMA', message: m });
       continue;
     }
-    if (data.publisher !== login) problems.push({ level: 'error', file: rel, code: 'E_FILENAME', message: `publisher "${data.publisher}" does not match the file name "${login}"` });
+    if (data.publisher !== login) problems.push({ level: 'error', file: rel, code: 'E_FILENAME', message: `publisher "${data.publisher}" does not match the record key "${login}"` });
     if (data.type === 'user' && !(data.owners.length === 1 && data.owners[0] === login)) {
       problems.push({ level: 'error', file: rel, code: 'E_PUBLISHER', message: 'a user namespace is owned by exactly that user: owners must be [<publisher>]' });
     }
@@ -233,24 +254,15 @@ export function validateRegistry(root, { schemasDir = DEFAULT_SCHEMAS_DIR, unpub
     publishers.set(login, { file: rel, data });
   }
 
-  // --- pipes/<publisher>/<name>.yaml
-  for (const rel of walk(root, 'pipes', problems, 1)) {
-    const parts = rel.split('/');
-    const base = parts[parts.length - 1];
-    if (base === '.gitkeep') continue;
-    const lower = rel.toLowerCase().replace(/\.ya?ml$/, '');
-    if (seenLower.has(lower)) problems.push({ level: 'error', file: rel, code: 'E_DUPLICATE', message: `collides (case-insensitively) with ${seenLower.get(lower)}` });
-    else seenLower.set(lower, rel);
-    if (parts.length !== 3 || !base.endsWith('.yaml')) {
-      problems.push({ level: 'error', file: rel, code: 'E_LAYOUT', message: 'entries must be named pipes/<publisher>/<name>.yaml' });
+  // --- pipes/$records/<publisher>~2F<name>.yaml (record key <publisher>/<name>)
+  for (const rel of walk(root, PIPES_DIR, problems, 0)) {
+    collide(rel);
+    const where = parseRecordPath(rel);
+    if (where.kind !== 'pipe') {
+      problems.push({ level: 'error', file: rel, code: rel.endsWith('.yaml') ? 'E_FILENAME' : 'E_LAYOUT', message: where.reason });
       continue;
     }
-    const publisher = parts[1];
-    const name = base.slice(0, -5);
-    if (!LOGIN_RE.test(publisher) || !NAME_RE.test(name)) {
-      problems.push({ level: 'error', file: rel, code: 'E_FILENAME', message: 'publisher directory and file name must be lowercase: <github-login>/<[a-z0-9][a-z0-9-]{0,63}>.yaml' });
-      continue;
-    }
+    const { publisher, name } = where;
     const data = readYamlFile(root, rel, problems);
     if (data === undefined) continue;
     if (!schemas.entry(data)) {
@@ -258,7 +270,7 @@ export function validateRegistry(root, { schemasDir = DEFAULT_SCHEMAS_DIR, unpub
       continue;
     }
     if (data.publisher !== publisher || data.name !== name) {
-      problems.push({ level: 'error', file: rel, code: 'E_FILENAME', message: `publisher/name "${data.publisher}/${data.name}" does not match the path "${publisher}/${name}"` });
+      problems.push({ level: 'error', file: rel, code: 'E_FILENAME', message: `publisher/name "${data.publisher}/${data.name}" does not match the record key "${publisher}/${name}"` });
       continue;
     }
     entries.push({ file: rel, id: `${publisher}/${name}`, data });
@@ -267,8 +279,8 @@ export function validateRegistry(root, { schemasDir = DEFAULT_SCHEMAS_DIR, unpub
   const ids = new Set(entries.map((e) => e.id));
   for (const e of entries) {
     if (!publishers.has(e.data.publisher)) {
-      const exists = fs.existsSync(path.join(root, 'publishers', `${e.data.publisher}.yaml`));
-      problems.push({ level: 'error', file: e.file, code: 'E_PUBLISHER', message: exists ? `publishers/${e.data.publisher}.yaml is invalid` : `missing publishers/${e.data.publisher}.yaml for this namespace` });
+      const exists = fs.existsSync(path.join(root, publisherRecordPath(e.data.publisher)));
+      problems.push({ level: 'error', file: e.file, code: 'E_PUBLISHER', message: exists ? `${publisherRecordPath(e.data.publisher)} is invalid` : `missing ${publisherRecordPath(e.data.publisher)} for this namespace` });
     }
     checkEntry(e.data, e.file, problems);
     checkDeprecation(e.data.deprecated, 'deprecated', e.id, ids, e.file, problems);

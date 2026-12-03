@@ -1,0 +1,64 @@
+# One record per publisher namespace, keyed by the GitHub user or organisation
+# login in lower case (publishers/$records/<publisher>.yaml).
+# Format openflange.org/registry/v0.1; README.md explains every column.
+#
+# inGitDB checks what is declared here (types, required columns, enums,
+# lengths, no undeclared columns). tools/validate.mjs checks what a column
+# definition cannot say: the key and `publisher` are one lower-case GitHub
+# login, a `type: user` namespace is owned by exactly that user, `url` is a
+# safe public https URL. tools/check-ownership.mjs decides who may change a
+# record, always from the copy of this collection on the base branch.
+titles:
+  en: Publishers
+
+record_file:
+  name: '{key}.yaml'
+  format: yaml
+  type: map[string]any
+
+columns:
+  $ID:
+    type: string
+    min_length: 1
+    max_length: 39
+  spec:
+    type: string
+    required: true
+    enum: [openflange.org/registry/v0.1]
+  # Equals the record key (checked by tools/validate.mjs).
+  publisher:
+    type: string
+    required: true
+    min_length: 1
+    max_length: 39
+  type:
+    type: string
+    required: true
+    enum: [user, org]
+  # GitHub logins allowed to change this record and every pipe of the namespace.
+  owners:
+    type: '[]string'
+    required: true
+    min_length: 1
+    max_length: 50
+    items:
+      type: string
+      min_length: 1
+      max_length: 39
+  displayName:
+    type: string
+    min_length: 1
+    max_length: 120
+  # No `format:` hint: inGitDB does not validate it. tools/validate.mjs checks the URL.
+  url:
+    type: string
+    min_length: 12
+    max_length: 2048
+
+columns_order:
+  - spec
+  - publisher
+  - type
+  - owners
+  - displayName
+  - url

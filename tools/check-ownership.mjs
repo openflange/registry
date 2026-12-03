@@ -16,7 +16,7 @@ const HELP = `Usage: node tools/check-ownership.mjs --changed-files <file> [opti
 
   --changed-files <file>  changed paths: bare, or \`git diff --name-status [-z]\` output ("-" = stdin)
   --author <login>        PR author login (default: env PR_AUTHOR)
-  --base <dir>            checkout of the BASE branch; its publishers/ decide ownership (default: repo of tools/)
+  --base <dir>            checkout of the BASE branch; its publishers collection decides ownership (default: repo of tools/)
   --head <dir>            checkout of the PR; only parsed, never executed (default: same as --base)
   --maintainers <file>    JSON {"maintainers":[logins]} (default: <tools>/maintainers.json, i.e. the base branch's)
   --fetch                 also verify external ownership: npm "repository" field, HTTP
