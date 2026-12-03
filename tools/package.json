@@ -1,0 +1,20 @@
+{
+  "name": "@openflange/registry-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Validation, ownership and index tooling for the OpenFlange registry",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "validate": "node validate.mjs",
+    "build-index": "node build-index.mjs",
+    "demo": "bash demo-lifecycle.sh"
+  },
+  "dependencies": {
+    "ajv": "8.17.1",
+    "yaml": "2.6.1"
+  }
+}
