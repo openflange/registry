@@ -1,10 +1,4 @@
 {
-  "$comment": "Seed entries allowed to carry x-openflange-unpublished (their repository is not public yet, so their manifests cannot be fetched). Read from the BASE branch by CI; submissions cannot use the marker to skip verification. Remove an id here once its repository is published and the entry has real revision/integrity values.",
-  "entries": [
-    "openflange/classify-feedback-rules",
-    "openflange/lowercase",
-    "openflange/mask-email",
-    "openflange/normalize-and-mask-email",
-    "openflange/r-summary"
-  ]
+  "$comment": "Ids of seed entries allowed to carry x-openflange-unpublished (their repository is not public yet, so their manifests cannot be fetched). Read from the BASE branch by CI; submissions cannot use the marker to skip verification. Empty since https://github.com/openflange/openflange-go was published: every entry is verified like any other. Add an id only for an entry whose repository is not public yet, and remove it once it is.",
+  "entries": []
 }
