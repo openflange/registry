@@ -1,0 +1,177 @@
+{
+  "modelspec": "1.0-draft-2",
+  "module": {
+    "id": "github.com/openflange/registry/model/openflange-registry",
+    "name": "openflange_registry",
+    "version": "0.1.0"
+  },
+  "enums": {
+    "PublisherType": {
+      "values": [
+        "user",
+        "org"
+      ]
+    },
+    "DistributionType": {
+      "values": [
+        "git",
+        "npm",
+        "http",
+        "pypi",
+        "cran",
+        "oci"
+      ]
+    }
+  },
+  "components": {
+    "Distribution": {
+      "fields": {
+        "type": {
+          "type": "string",
+          "enum": "DistributionType",
+          "required": true
+        },
+        "url": {
+          "type": "string",
+          "min_len": 12,
+          "max_len": 2048
+        },
+        "path": {
+          "type": "string",
+          "min_len": 1,
+          "max_len": 1024
+        },
+        "package": {
+          "type": "string",
+          "min_len": 1,
+          "max_len": 214
+        },
+        "ref": {
+          "type": "string",
+          "min_len": 1,
+          "max_len": 200
+        }
+      }
+    },
+    "Unpublished": {
+      "fields": {
+        "reason": {
+          "type": "string",
+          "required": true,
+          "min_len": 1,
+          "max_len": 500
+        },
+        "revision": {
+          "type": "string",
+          "required": true
+        },
+        "integrity": {
+          "type": "string",
+          "required": true
+        }
+      }
+    }
+  },
+  "records": {
+    "Publisher": {
+      "key": [
+        "publisher"
+      ],
+      "fields": {
+        "spec": {
+          "type": "string",
+          "required": true
+        },
+        "publisher": {
+          "type": "string",
+          "required": true,
+          "min_len": 1,
+          "max_len": 39
+        },
+        "type": {
+          "type": "string",
+          "enum": "PublisherType",
+          "required": true
+        },
+        "owners": {
+          "type": "json",
+          "required": true
+        },
+        "displayName": {
+          "type": "string",
+          "min_len": 1,
+          "max_len": 120
+        },
+        "url": {
+          "type": "string",
+          "min_len": 12,
+          "max_len": 2048,
+          "format": "uri"
+        }
+      }
+    },
+    "Pipe": {
+      "key": [
+        "publisher",
+        "name"
+      ],
+      "fields": {
+        "spec": {
+          "type": "string",
+          "required": true
+        },
+        "publisher": {
+          "record": "Publisher",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "min_len": 1,
+          "max_len": 64
+        },
+        "title": {
+          "type": "string",
+          "min_len": 1,
+          "max_len": 120
+        },
+        "description": {
+          "type": "string",
+          "min_len": 1,
+          "max_len": 2000
+        },
+        "license": {
+          "type": "string",
+          "min_len": 1,
+          "max_len": 256
+        },
+        "keywords": {
+          "type": "json"
+        },
+        "languages": {
+          "type": "json"
+        },
+        "runtimes": {
+          "type": "json"
+        },
+        "mediaTypes": {
+          "type": "json"
+        },
+        "distribution": {
+          "component": "Distribution",
+          "required": true
+        },
+        "deprecated": {
+          "type": "json"
+        },
+        "versions": {
+          "type": "json",
+          "required": true
+        },
+        "unpublished": {
+          "component": "Unpublished"
+        }
+      }
+    }
+  }
+}

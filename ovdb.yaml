@@ -1,0 +1,56 @@
+# OpenVaultDB publisher manifest for the OpenFlange registry.
+# Every path below is relative to the repository root and is a regular file tracked by git.
+# No secrets belong here. Status and remaining steps: docs/openvaultdb-directory.md.
+#
+# draft-2 is used because one stored column (`x-openflange-unpublished`) is not an identifier
+# and must be mapped to a model field (`columns:` below), which draft-1 cannot say.
+format: ovdb-manifest/draft-2
+# Equals the record key in openvaultdb/directory (databases/$records/openflange-registry.yaml).
+id: openflange-registry
+title: OpenFlange registry
+description: >-
+  The public registry of OpenFlange pipes: one record per pipe (publisher,
+  name, licence, distribution, and a version history pinned to commits with
+  manifest integrity hashes) and one record per publisher namespace. Metadata
+  only; the registry never hosts or runs pipe code.
+
+homepage: https://openflange.com/
+
+# The canonical identity of the database. It stays the same if the deployment moves.
+url: https://openflange.com/ovdb/dbs/registry
+
+# PLANNED, NOT LIVE: nothing serves these URLs yet (docs/openvaultdb-directory.md).
+deployment:
+  url: https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry
+  engine: ingitdb
+  # The discovery document at the origin of the canonical url; it lists that url.
+  discovery: https://openflange.com/.well-known/openvaultdb
+  recordset_page: https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry/collections/{name}
+
+# The model lives in this repository. It is not registered in the ModelSpec registry,
+# so there is no `address`.
+model:
+  modelspec: model/openflange-registry.modelspec.json
+  hcl: model/openflange-registry.modelspec.hcl
+
+# No `meaning:` — the model is not annotated with a MeaningGraph yet.
+
+publisher:
+  name: OpenFlange
+  url: https://github.com/openflange
+  repository: https://github.com/openflange/registry
+
+# The registry records and the model are dedicated to the public domain (LICENSE).
+# Each pipe has its own licence, stated in its record's `license` column.
+licences:
+  data: CC0-1.0
+  model: CC0-1.0
+
+# The recordsets are the two inGitDB collections.
+recordsets:
+  - name: pipes
+    record_type: Pipe
+    columns:
+      x-openflange-unpublished: {field: unpublished}
+  - name: publishers
+    record_type: Publisher
