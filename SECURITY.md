@@ -32,7 +32,7 @@ control the content of manifests after submission.
   repository or environment secrets. The workflow additionally declares
   `permissions: contents: read`.
 - **Base-branch tooling.** The validator, the ownership check, the JSON
-  Schemas, the maintainer list, the unpublished-seed allow-list and the
+  Schemas, the maintainer list, the (currently empty) unpublished-entry allow-list and the
   `node_modules` they need are checked out and installed from the *base*
   commit into `base/`. The pull request is checked out separately into `pr/`
   and passed to the tools as a data directory. If the validator came from the
@@ -173,9 +173,10 @@ Pagefind index are deployed as one artifact from one commit.
   the one canonical `tilde-v1` encoding of `<publisher>/<name>`; anything else
   under `pipes/` or `publishers/` is rejected, and the ownership check and the
   validator share one path parser (`tools/lib/keys.mjs`).
-- The seed entries of the `openflange` publisher are unverifiable until their
-  repository is published; they are allow-listed by id in
-  `tools/unpublished-allowlist.json` and marked in the index.
+- `x-openflange-unpublished` lets a maintainer-listed entry skip manifest
+  verification while its repository is not public. The allow-list
+  (`tools/unpublished-allowlist.json`, read from the base branch) is empty, so
+  no entry uses it today; adding an id is a reviewed change to `tools/`.
 
 ## Before enabling the workflows
 

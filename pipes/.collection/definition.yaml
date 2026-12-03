@@ -114,8 +114,8 @@ columns:
           columns:
             reason: {type: string, required: true, min_length: 1, max_length: 500}
             replacedBy: {type: string, min_length: 3, max_length: 104}
-  # Only for the seed entries listed in tools/unpublished-allowlist.json: the
-  # repository the entry points at is not published yet.
+  # Only for entries listed in tools/unpublished-allowlist.json (empty today):
+  # the repository the entry points at is not published yet.
   x-openflange-unpublished:
     type: map[string]any
     columns:

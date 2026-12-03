@@ -11,9 +11,10 @@ static files generated from `main`. Entries *reference* a pipe's manifest and im
 publisher already hosts them; nothing is copied here.
 
 > **Status — v0.1, experimental.** This repository is public at
-> `https://github.com/openflange/registry`. `https://openflange.com/`, the
-> published index, the OpenVaultDB listing and the repository the seed entries
-> point at are **not live yet**. See
+> `https://github.com/openflange/registry`, and its entries point at the public
+> repository `https://github.com/openflange/openflange-go`.
+> `https://openflange.com/`, the published index there and the OpenVaultDB
+> listing are **not live yet**. See
 > [What is available and what is planned](#what-is-available-and-what-is-planned).
 
 ## Layout
@@ -51,16 +52,12 @@ The generated `index.json` (below) is the same data in one JSON file.
 
 ```console
 $ ingitdb validate --path .
-All 5 records are valid for collection: pipes
+All 16 records are valid for collection: pipes
 All 1 records are valid for collection: publishers
-Validated 6 records in 2 collections (2 root collections, 0 subcollections)
-$ ingitdb select --path . --from pipes --where 'publisher==openflange' --fields '$id,title,license'
+Validated 17 records in 2 collections (2 root collections, 0 subcollections)
+$ ingitdb select --path . --from pipes --where 'name==mask-email' --fields '$id,title,license'
 $id,title,license
-openflange/classify-feedback-rules,Classify feedback (rules),Apache-2.0
-openflange/lowercase,Lowercase,Apache-2.0
 openflange/mask-email,Mask email,Apache-2.0
-openflange/normalize-and-mask-email,Normalize and mask email,Apache-2.0
-openflange/r-summary,R summary,Apache-2.0
 ```
 
 **Go, through [DALgo](https://github.com/dal-go/dalgo)** with the
@@ -86,7 +83,8 @@ Two consequences of the inGitDB layer worth knowing:
 - **No undeclared columns.** inGitDB refuses a column its definition does not
   declare. The format allows `x-` extension keys, but in *this* registry an
   `x-` key is accepted only after a maintainer has declared it in
-  `pipes/.collection/definition.yaml` (today: `x-openflange-unpublished`).
+  `pipes/.collection/definition.yaml` (today: `x-openflange-unpublished`,
+  which no entry currently uses).
 - **Quote dates.** Write `publishedAt: "2026-12-03"`. Unquoted, inGitDB reads
   a timestamp instead of the string the column declares, and both layers
   refuse it.
@@ -244,7 +242,7 @@ release's `checksums.txt`; without it the inGitDB tests are reported as skipped.
 |---|---|
 | Registry format, schemas, validator, ownership check, index builder, tests | **Available** (run locally) |
 | inGitDB database layout, collection definitions, validation with the real `ingitdb` CLI v0.71.1 | **Available** (run locally) |
-| Seed entries of the `openflange` publisher | **Not resolvable yet** — see below |
+| 16 entries of the `openflange` publisher | **Available** — every manifest resolves and is verified by `validate --fetch` |
 | PR validation workflow (`.github/workflows/validate-pr.yml`) | Written, **never executed** on GitHub |
 | OpenVaultDB publisher files (`OVDB.md`, `ovdb.yaml`, `model/`) | **Available**; pass the Directory's checker offline |
 | OpenVaultDB deployment, discovery document, Directory listing | **Planned, not live** — [docs/openvaultdb-directory.md](docs/openvaultdb-directory.md) |
@@ -253,19 +251,26 @@ release's `checksums.txt`; without it the inGitDB tests are reported as skipped.
 | Private registry hosting, marketplace features | **Planned**, not designed here |
 | Signed entries / provenance attestations | **Planned**, not in v0.1 |
 
-### Seed entries are not resolvable yet
+### The `openflange` entries
 
-The records `pipes/$records/openflange~2F*.yaml` describe example pipes of the
-repository `https://github.com/openflange/openflange-go`. **That repository is
-not published**, so their `manifest` URLs do not resolve, and they become
-resolvable only once the repositories are published. Each seed entry carries an
-`x-openflange-unpublished` marker and a comment header saying whether its
-`revision`/`integrity` are real local values or all-zero placeholders.
-`tools/seed-from-local.mjs` regenerates them from a local checkout; the marker
-is accepted only for the ids listed in `tools/unpublished-allowlist.json`, so
-ordinary submissions cannot use it to skip verification. When the repository is
-published: regenerate the seeds with real commit SHAs, remove the marker and
-empty the allow-list.
+The 16 records `pipes/$records/openflange~2F*.yaml` list example pipes of the
+public repository `https://github.com/openflange/openflange-go`, each pinned
+to commit `ce7146e85e81b5e88f1abb59bf503f511e162555` with the integrity of its
+manifest. They are ordinary entries: `node tools/validate.mjs --fetch`
+downloads every manifest and verifies it. The LLM examples
+(`classify-feedback-llm`, `llm-summarise`, `llm-extract`, `embeddings`) ship
+with a deterministic mock provider; they call no model.
+
+They are generated, not hand-written:
+`node tools/seed-from-local.mjs --published` reads the manifests from a local
+checkout of that repository, downloads each manifest URL with the same bounded
+fetcher the validator uses, and writes nothing unless every URL resolves and
+matches the local bytes.
+
+The `x-openflange-unpublished` marker still exists for bootstrapping an entry
+whose repository is not public yet (the script's default mode writes it). It is
+accepted only for ids listed in `tools/unpublished-allowlist.json`, which is
+**empty**, so no entry can use it to skip verification.
 
 ## Publishing (not yet configured)
 

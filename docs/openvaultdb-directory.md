@@ -14,7 +14,7 @@ opened anywhere.
 |---|---|---|---|
 | 0 | Registry is a valid inGitDB database | this repository | **Done** — `ingitdb validate` v0.71.1 passes |
 | 1 | Publisher files `OVDB.md`, `ovdb.yaml`, ModelSpec model | this repository | **Done** — the Directory's checker reports 0 problems, 0 warnings (run offline, see [Verification](#verification)) |
-| 2 | Those files are on the default branch of the public repository | `openflange/registry` | **Pending push** of the commits that add them |
+| 2 | Those files are on the default branch of the public repository | `openflange/registry` | **Done** — pushed by the orchestrator (not re-checked from here) |
 | 3 | Discovery document on `openflange.com` | `openflange/websites` | **To do** — [exact content](#a-discovery-document-on-openflangecom) |
 | 4 | A deployment serves the database | `openvaultdb/cloud` (and its dependencies) | **To do, blocked** on a library upgrade — [details](#b-deployment) |
 | 5 | Registration pull request | `openvaultdb/directory` | **To do**, after 2 (and, for `status: published`, after 3 and 4) — [exact record](#c-registration-pull-request) |
@@ -178,7 +178,7 @@ Either way, the deployment must make these answer before the listing is marked
 ## (c) Registration pull request
 
 Owner: a maintainer with write access to a fork of `openvaultdb/directory`.
-**Not opened.** Preconditions: step 2 of the table (the pinned commit must be
+**Not opened.** Precondition: the pinned commit must be
 in the history of the default branch of `https://github.com/openflange/registry`).
 
 Add this file, replacing `<COMMIT>` with the full 40-hex SHA of a commit on
@@ -229,7 +229,7 @@ and commit the record together with the regenerated `index.json`.
 | Directory expectation | Status |
 |---|---|
 | Static checks of record, `OVDB.md`, manifest, model, recordsets | Satisfied (checker run offline: 0 problems, 0 warnings) |
-| Pinned commit is on the default branch of the public repository | Not yet: the commits adding the publisher files are local until pushed |
+| Pinned commit is on the default branch of the public repository | Satisfied once `<COMMIT>` names a pushed commit of `main` that contains the publisher files |
 | Deployment at `deployment.url` answers | **No.** Nothing is deployed; blocked as described in (b) |
 | Discovery document on the canonical origin | **No.** `openflange.com` is not live |
 | Canonical `url` answers | **No.** Same reason |

@@ -62,7 +62,7 @@ component "Distribution" {
   }
 }
 
-# Marks a seed entry whose source repository is not published yet (only ids in tools/unpublished-allowlist.json).
+# Marks an entry whose source repository is not published yet (only ids in tools/unpublished-allowlist.json; none today).
 component "Unpublished" {
   field "reason" {
     type     = "string"
