@@ -1,0 +1,94 @@
+# Validates pull requests against the registry.
+#
+# STATUS: written, never executed — the openflange GitHub organisation and this
+# repository are not published yet.
+#
+# Security model (see SECURITY.md):
+#   * Trigger is `pull_request`, NOT `pull_request_target`: for forks GitHub gives
+#     this workflow a read-only token and no repository secrets.
+#   * The validator, schemas, allow-lists and their dependencies come from the
+#     BASE commit (`base/`). The pull request is checked out next to it (`pr/`)
+#     and is only ever READ as data. A PR that edits tools/ cannot change the
+#     code that judges it.
+#   * Nothing from `pr/` is installed, imported, sourced or executed.
+#   * Third-party actions are referenced by major tag; pin them to full commit
+#     SHAs before this workflow is enabled (tracked in SECURITY.md).
+name: Validate pull request
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate entries and ownership
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the pull request merge commit (untrusted data, never executed)
+        uses: actions/checkout@v4
+        with:
+          path: pr
+          fetch-depth: 2
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Find the base commit and list the changed files
+        id: base
+        run: |
+          set -euo pipefail
+          # The merge commit's first parent is the base branch commit the PR was merged onto.
+          echo "sha=$(git -C pr rev-parse --verify 'HEAD^1')" >> "$GITHUB_OUTPUT"
+          git -C pr diff --name-status --no-renames -z 'HEAD^1' HEAD > "$RUNNER_TEMP/changed-files"
+
+      - name: Check out the trusted tooling from the base commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.base.outputs.sha }}
+          path: base
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: base/tools/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the tooling's pinned dependencies (base lockfile, no lifecycle scripts)
+        working-directory: base/tools
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Validate the registry as it would be after the merge
+        # Offline checks cover every entry; manifests are fetched (bounded, HTTPS only,
+        # SSRF-guarded) only for the entries this pull request adds or changes.
+        run: >
+          node base/tools/validate.mjs
+          --root pr
+          --schemas base/schemas
+          --fetch
+          --fetch-files "$RUNNER_TEMP/changed-files"
+
+      - name: Check namespace ownership
+        if: always() && steps.base.outputs.sha != ''
+        env:
+          # Passed through the environment, never interpolated into the script.
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          # The workflow's own read-only token (contents: read). It only raises the GitHub
+          # API rate limit for the public-membership lookup and is sent to api.github.com only.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >
+          node base/tools/check-ownership.mjs
+          --base base
+          --head pr
+          --changed-files "$RUNNER_TEMP/changed-files"
+          --fetch

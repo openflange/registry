@@ -1,0 +1,125 @@
+# Rebuilds the index and the openflange.com directory from `main` and deploys
+# both from the SAME commit.
+#
+# STATUS: written, never executed, NOT YET CONFIGURED. Before the first run a
+# maintainer must (see README.md "Publishing" and SECURITY.md):
+#   1. publish the repositories openflange/registry and openflange/websites;
+#   2. create the Cloudflare Pages project `openflange-com`;
+#   3. create the GitHub environment `openflange-com-production` with REQUIRED
+#      REVIEWERS, restricted to the `main` branch, and store the secrets
+#      CLOUDFLARE_API_TOKEN (Pages: Edit only) and CLOUDFLARE_ACCOUNT_ID in that
+#      ENVIRONMENT (not as repository secrets);
+#   4. pin the third-party actions below to full commit SHAs.
+# Until then the `deploy` job cannot obtain credentials and nothing is deployed.
+name: Publish index and directory
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-openflange-com
+  cancel-in-progress: false
+
+env:
+  # Output directory of `pnpm --filter @openflange/site-com build` inside openflange/websites.
+  SITE_DIST: websites/sites/com/dist
+
+jobs:
+  build:
+    name: Build index, directory pages and Pagefind index
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # No secrets in this job: it runs build tooling and never sees deployment credentials.
+    steps:
+      - name: Check out the registry (merged, reviewed content)
+        uses: actions/checkout@v4
+        with:
+          path: registry
+          persist-credentials: false
+
+      - name: Check out the websites repository
+        uses: actions/checkout@v4
+        with:
+          repository: openflange/websites
+          path: websites
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: registry/tools/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the registry tooling
+        working-directory: registry/tools
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Validate the registry (offline) and rebuild the index from scratch
+        working-directory: registry
+        run: |
+          set -euo pipefail
+          node tools/validate.mjs
+          node tools/build-index.mjs --commit "$GITHUB_SHA"
+          test "$(jq -r .commit dist/index.json)" = "$GITHUB_SHA"
+
+      - name: Install the websites workspace
+        working-directory: websites
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the .com directory (static pages + Pagefind index) from this index
+        working-directory: websites
+        env:
+          REGISTRY_INDEX: ${{ github.workspace }}/registry/dist/index.json
+        run: pnpm --filter @openflange/site-com build
+
+      - name: Publish the portable index next to the pages, from the same commit
+        run: |
+          set -euo pipefail
+          test -f "$SITE_DIST/index.html"
+          test -d "$SITE_DIST/pagefind"
+          cp registry/dist/index.json registry/dist/index.ndjson registry/dist/facets.json "$SITE_DIST/"
+          printf '%s\n' "$GITHUB_SHA" > "$SITE_DIST/registry-commit.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openflange-com-${{ github.sha }}
+          path: ${{ env.SITE_DIST }}
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    name: Deploy to Cloudflare Pages (requires approval)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Approval gate: this environment must be configured with required reviewers.
+    environment:
+      name: openflange-com-production
+      url: https://openflange.com/
+    steps:
+      # No checkout and no build here: the job only ships the artifact built above,
+      # so pages, index.json, index.ndjson and the Pagefind index all come from one commit.
+      - uses: actions/download-artifact@v4
+        with:
+          name: openflange-com-${{ github.sha }}
+          path: site
+
+      - name: Check that the artifact belongs to this commit
+        run: |
+          set -euo pipefail
+          test "$(cat site/registry-commit.txt)" = "$GITHUB_SHA"
+          test "$(jq -r .commit site/index.json)" = "$GITHUB_SHA"
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=openflange-com --branch=main --commit-hash=${{ github.sha }}
