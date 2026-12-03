@@ -1,0 +1,77 @@
+{
+  "$comment": "Seed pipes of the planned repository https://github.com/openflange/openflange-go (NOT published yet). `path` is where the pipe package is expected; if it is elsewhere in the checkout the script discovers it by manifest id. `fallback` metadata is used only when no local manifest exists (placeholder entries).",
+  "publisher": "openflange",
+  "repository": "https://github.com/openflange/openflange-go",
+  "pipes": [
+    {
+      "name": "lowercase",
+      "path": "examples/email/pipes/lowercase",
+      "fallback": {
+        "version": "0.1.0",
+        "title": "Lowercase",
+        "description": "Lower-cases strings.",
+        "license": "Apache-2.0",
+        "keywords": ["text"],
+        "languages": ["starlark"],
+        "runtimes": ["starlark"],
+        "mediaTypes": ["application/x-ndjson"]
+      }
+    },
+    {
+      "name": "mask-email",
+      "path": "examples/email/pipes/mask-email",
+      "fallback": {
+        "version": "0.1.0",
+        "title": "Mask email",
+        "description": "Masks the local part of an email address and keeps the domain. Invalid values go to the optional rejected output. Masking is not anonymisation.",
+        "license": "Apache-2.0",
+        "keywords": ["email", "privacy"],
+        "languages": ["starlark"],
+        "runtimes": ["starlark"],
+        "mediaTypes": ["application/x-ndjson"]
+      }
+    },
+    {
+      "name": "normalize-and-mask-email",
+      "path": "examples/email",
+      "fallback": {
+        "version": "0.1.0",
+        "title": "Normalize and mask email",
+        "description": "Composite pipe: lower-cases an email address, then masks its local part.",
+        "license": "Apache-2.0",
+        "keywords": ["email", "privacy", "composite"],
+        "languages": ["starlark"],
+        "runtimes": ["starlark"],
+        "mediaTypes": ["application/x-ndjson"]
+      }
+    },
+    {
+      "name": "r-summary",
+      "path": "examples/r-summary",
+      "fallback": {
+        "version": "0.1.0",
+        "title": "R summary",
+        "description": "Dataset-scope summary statistics (count, mean, median, standard deviation) computed by an R script.",
+        "license": "Apache-2.0",
+        "keywords": ["statistics", "r"],
+        "languages": ["r"],
+        "runtimes": ["rscript", "subprocess"],
+        "mediaTypes": ["application/x-ndjson"]
+      }
+    },
+    {
+      "name": "classify-feedback-rules",
+      "path": "examples/classify-feedback-rules",
+      "fallback": {
+        "version": "0.1.0",
+        "title": "Classify feedback (rules)",
+        "description": "Deterministic rule-based classifier for customer feedback records; the offline counterpart of an LLM classifier.",
+        "license": "Apache-2.0",
+        "keywords": ["classification", "feedback", "text"],
+        "languages": ["starlark"],
+        "runtimes": ["starlark"],
+        "mediaTypes": ["application/x-ndjson"]
+      }
+    }
+  ]
+}

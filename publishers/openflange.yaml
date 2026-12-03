@@ -1,0 +1,10 @@
+# Publisher namespace "openflange".
+# NOTE: the GitHub organisation "openflange" does not exist yet. The owners
+# list is provisional and must be confirmed when the organisation is created.
+spec: openflange.org/registry/v0.1
+publisher: openflange
+type: org
+owners:
+  - trakhimenok
+displayName: OpenFlange
+url: https://openflange.org/
