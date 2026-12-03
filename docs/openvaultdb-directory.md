@@ -4,7 +4,8 @@ Goal: the OpenFlange registry is listed at <https://directory.openvaultdb.com/>
 as an OpenVaultDB (OVDB) database, with the canonical identity
 `https://openflange.com/ovdb/dbs/registry`.
 
-**Status on 2026-12-03: listed as a draft, not served yet.** The registration
+**Status on 2026-12-03: listed as a draft, not served yet.** The page is live at
+<https://directory.openvaultdb.com/ovdb/openflange.com/ovdb/dbs/registry/>. The registration
 landed as [openvaultdb/directory#55](https://github.com/openvaultdb/directory/pull/55)
 (merge commit `0a02897`).
 The deployment is prepared as pull request
@@ -251,7 +252,7 @@ npm run check && npm test
 | Pinned commit is on the default branch of the public repository | Satisfied (`1a0dd28`) |
 | Deployment at `deployment.url` answers | **No** (404 on 2026-12-03); needs steps 4 and 5 |
 | Discovery document on the canonical origin | **No.** 404 on 2026-12-03; publish it only after step 5 |
-| Canonical `url` answers | **No.** Same reason |
+| Canonical `url` answers | **No.** `openflange.com` is live, but `/ovdb/dbs/registry` returned 404 on 2026-12-03 |
 | MeaningGraph annotation (`meaning:` in the manifest, `meaning_graph:` in the record) | **Not provided.** It needs a meaning file in this repository and a graph registered in `meaninggraph/registry`. The Directory accepts a model-only listing; the consequence is that no field of the registry is linked to a concept, so the registry does not appear in concept-based navigation between the Directory and meaninggraph.io |
 | ModelSpec registry address (`model.address`) | Not registered; optional |
 | `ovdb publisher check` (released CLI) | Refuses draft-2 manifests today, by the Directory's own account; not run here (the `ovdb` CLI is not installed in this environment) |

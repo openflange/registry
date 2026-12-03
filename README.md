@@ -13,9 +13,11 @@ publisher already hosts them; nothing is copied here.
 > **Status — v0.1, experimental.** This repository is public at
 > `https://github.com/openflange/registry`, and its entries point at the public
 > repository `https://github.com/openflange/openflange-go`.
-> `https://openflange.com/` and the published index there are **not live yet**;
-> the registry is listed in the OpenVaultDB Directory as a draft and its
-> deployment there is **not live yet**. See
+> `https://openflange.com/` and `https://openflange.com/index.json` are live
+> (16 pipes, checked on 2026-12-03); they are deployed from `openflange/websites`,
+> not by this repository's publish workflow, which is not configured. The
+> registry is listed in the OpenVaultDB Directory as a draft and its deployment
+> there is **not live yet**. See
 > [What is available and what is planned](#what-is-available-and-what-is-planned).
 
 ## Layout
@@ -251,7 +253,8 @@ release's `checksums.txt`; without it the inGitDB tests are reported as skipped.
 | OpenVaultDB export (`ovdb/export/`, `tools/build-ovdb-export.mjs`) | **Available**; its refresh workflow is written, **never executed** on GitHub |
 | OpenVaultDB Directory listing | **Listed** (`status: draft`) — [docs/openvaultdb-directory.md](docs/openvaultdb-directory.md) |
 | OpenVaultDB deployment, discovery document | **Prepared, not live** — [docs/openvaultdb-directory.md](docs/openvaultdb-directory.md) |
-| Publish workflow, Cloudflare Pages deployment, `https://openflange.com/index.json` | Written, **not configured, not live** |
+| `https://openflange.com/` and `https://openflange.com/index.json` | **Live** (16 pipes on 2026-12-03) — deployed from `openflange/websites` as Cloudflare Workers static assets |
+| This repository's publish workflow (`.github/workflows/publish.yml`) | Written, **not configured**, disabled; it deploys nothing |
 | Schemas reconciled with the canonical copies in the spec repository | **Planned** (differences are listed in the hand-off notes) |
 | Private registry hosting, marketplace features | **Planned**, not designed here |
 | Signed entries / provenance attestations | **Planned**, not in v0.1 |
@@ -277,7 +280,7 @@ whose repository is not public yet (the script's default mode writes it). It is
 accepted only for ids listed in `tools/unpublished-allowlist.json`, which is
 **empty**, so no entry can use it to skip verification.
 
-## Publishing (not yet configured)
+## Publishing (this repository's workflow is not configured)
 
 On every push to `main`, `.github/workflows/publish.yml` is designed to rebuild
 the index, build the `openflange.com` directory from `openflange/websites` with
@@ -286,8 +289,11 @@ the index, build the `openflange.com` directory from `openflange/websites` with
 Cloudflare Pages project `openflange-com`. The deploy job is gated by the
 GitHub environment `openflange-com-production`, which must be created with
 required reviewers and hold the `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID` secrets. None of this exists yet; nothing has been
-deployed.
+`CLOUDFLARE_ACCOUNT_ID` secrets. None of this exists yet, and the workflow is
+disabled: it has deployed nothing. The site that is live at
+`https://openflange.com/` (with `index.json`) is deployed from
+`openflange/websites` as Cloudflare Workers static assets, so the index there
+changes only when that repository deploys.
 
 ## Licences
 
