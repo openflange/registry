@@ -1,0 +1,4 @@
+{
+  "$comment": "Logins allowed to change tooling, schemas, workflows and any namespace. Read from the BASE branch by CI. PROVISIONAL: the openflange GitHub organisation does not exist yet; confirm this list before the repository is published.",
+  "maintainers": ["trakhimenok"]
+}
