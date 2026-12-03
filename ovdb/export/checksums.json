@@ -1,0 +1,21 @@
+{
+  "contractVersion": 1,
+  "files": {
+    "ovdb/export/contract.json": {
+      "sha256": "24ae89c946ee8cf2e212f3fda926acc1280c819ffd84a024b6d06086b49003d8",
+      "bytes": 9872
+    },
+    "ovdb/export/manifest.json": {
+      "sha256": "b9fe0378c2df9842da085a2d47b782406cfdfbfff3b804e73915318ec5d31c7b",
+      "bytes": 3603
+    },
+    "ovdb/export/openflange-registry.sqlite": {
+      "sha256": "f177e8fd7d4b31392145ba4a9358975c8d995e70babefaf310f7483ff18b97d0",
+      "bytes": 40960
+    },
+    "ovdb/export/ovdb-database.json": {
+      "sha256": "a41f8f0e49cb56656226e286691afae59c03c6db39092d2fd2a248ec6d98e644",
+      "bytes": 7166
+    }
+  }
+}

@@ -19,10 +19,13 @@ homepage: https://openflange.com/
 # The canonical identity of the database. It stays the same if the deployment moves.
 url: https://openflange.com/ovdb/dbs/registry
 
-# PLANNED, NOT LIVE: nothing serves these URLs yet (docs/openvaultdb-directory.md).
+# The deployment is a read-only SQLite export of the two collections
+# (ovdb/export/, built by tools/build-ovdb-export.mjs), which OpenVaultDB Cloud
+# serves from a pinned commit of this repository. Whether it is live, and at
+# which commit: docs/openvaultdb-directory.md.
 deployment:
   url: https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry
-  engine: ingitdb
+  engine: sqlite
   # The discovery document at the origin of the canonical url; it lists that url.
   discovery: https://openflange.com/.well-known/openvaultdb
   recordset_page: https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry/collections/{name}

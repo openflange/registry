@@ -12,7 +12,7 @@ import { safeFetch, SafeFetchError } from './safe-fetch.mjs';
 
 // Paths that define how the registry is judged, built or published. A change by a non-maintainer is
 // flagged for maintainer review; CI always takes these from the base branch, never from the pull request.
-export const PROTECTED_PREFIXES = ['tools/', 'schemas/', '.github/', '.ingitdb/', 'pipes/.collection/', 'publishers/.collection/', 'model/'];
+export const PROTECTED_PREFIXES = ['tools/', 'schemas/', '.github/', '.ingitdb/', 'pipes/.collection/', 'publishers/.collection/', 'model/', 'ovdb/'];
 export const PROTECTED_FILES = ['OVDB.md', 'ovdb.yaml', 'pipes/README.md', 'publishers/README.md'];
 
 /**

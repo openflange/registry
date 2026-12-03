@@ -1,0 +1,252 @@
+{
+  "format": "ovdb-database/draft-1",
+  "id": "https://openflange.com/ovdb/dbs/registry",
+  "localId": "openflange-registry",
+  "serverId": "https://cloud.openvaultdb.com/ovdb/",
+  "serverDbBaseUrl": "https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry",
+  "title": "OpenFlange registry",
+  "description": "The public registry of OpenFlange pipes: one record per pipe (publisher, name, licence, distribution, and a version history pinned to commits with manifest integrity hashes) and one record per publisher namespace. Metadata only; the registry never hosts or runs pipe code.",
+  "homepage": "https://openflange.com/",
+  "apiUrl": "https://cloud.openvaultdb.com/v1/databases/openflange-registry",
+  "capabilities": {
+    "read": true,
+    "query": true,
+    "write": false
+  },
+  "deployment": {
+    "engine": "sqlite",
+    "url": "https://cloud.openvaultdb.com/ovdb/dbs/openflange-registry",
+    "discovery": "https://openflange.com/.well-known/openvaultdb"
+  },
+  "publisher": {
+    "name": "OpenFlange",
+    "url": "https://github.com/openflange",
+    "repository": "https://github.com/openflange/registry"
+  },
+  "provenance": {
+    "repository": "https://github.com/openflange/registry",
+    "revision": "1a0dd2891dea0995407fc9110f22fcc26ac4058f",
+    "path": ".",
+    "sha256": "f177e8fd7d4b31392145ba4a9358975c8d995e70babefaf310f7483ff18b97d0",
+    "license": "CC0-1.0",
+    "notes": "Built by tools/build-ovdb-export.mjs from the inGitDB records of this repository (pipes/$records, publishers/$records) at the revision above. A list or an object is stored as JSON text; nothing else is changed. The records and this export are CC0-1.0; each pipe keeps its own licence, recorded in pipes.license for information only."
+  },
+  "licences": {
+    "data": "CC0-1.0",
+    "model": "CC0-1.0"
+  },
+  "recordsets": [
+    {
+      "name": "publishers",
+      "kind": "table",
+      "description": "One row per publisher namespace: who may publish pipes under it.",
+      "rowCount": 1,
+      "columns": [
+        {
+          "name": "spec",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "publisher",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": true,
+          "primaryKeyPosition": 1,
+          "defaultValue": null
+        },
+        {
+          "name": "type",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "owners",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "displayName",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "url",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        }
+      ],
+      "primaryKey": [
+        {
+          "column": "publisher",
+          "position": 1
+        }
+      ],
+      "foreignKeys": [],
+      "modelEntity": "Publisher"
+    },
+    {
+      "name": "pipes",
+      "kind": "table",
+      "description": "One row per pipe: its identity, licence, distribution and version history. The registry holds metadata only.",
+      "rowCount": 16,
+      "columns": [
+        {
+          "name": "key",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "spec",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "publisher",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": true,
+          "primaryKeyPosition": 1,
+          "defaultValue": null
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": true,
+          "primaryKeyPosition": 2,
+          "defaultValue": null
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "license",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "keywords",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "languages",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "runtimes",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "mediaTypes",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "distribution",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "deprecated",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "versions",
+          "type": "TEXT",
+          "nullable": false,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        },
+        {
+          "name": "x-openflange-unpublished",
+          "type": "TEXT",
+          "nullable": true,
+          "primaryKey": false,
+          "primaryKeyPosition": null,
+          "defaultValue": null
+        }
+      ],
+      "primaryKey": [
+        {
+          "column": "publisher",
+          "position": 1
+        },
+        {
+          "column": "name",
+          "position": 2
+        }
+      ],
+      "foreignKeys": [
+        {
+          "column": "publisher",
+          "table": "publishers",
+          "referencedColumn": "publisher",
+          "constraint": 0,
+          "position": 0
+        }
+      ],
+      "modelEntity": "Pipe"
+    }
+  ]
+}
