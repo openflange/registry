@@ -1,0 +1,93 @@
+# Keeps the OpenVaultDB export (ovdb/export/) in step with the records on `main`.
+#
+# STATUS: written, never executed on GitHub yet (docs/openvaultdb-directory.md).
+#
+# OpenVaultDB Cloud serves a read-only SQLite export of the two collections and
+# reads it only from raw.githubusercontent.com at a pinned commit, so the export
+# is committed. When a merge changes the records, this workflow rebuilds it with
+# the tooling on `main` and commits the result to `main`.
+#
+# Security model (see SECURITY.md):
+#   * It runs only for pushes to `main` (and manual runs on `main`): merged,
+#     reviewed content. It never runs for a pull request, so it never sees a
+#     submission that was not merged.
+#   * The records are read as data by the same safe YAML reader as the validator.
+#     Nothing from a record is executed, fetched or interpolated into a command.
+#   * It needs no secret. The job token gets `contents: write` for the one push;
+#     a push made with that token does not start other workflows.
+#   * Dependencies come from the lockfile, without lifecycle scripts. The two
+#     actions are pinned to full commit SHAs.
+#
+# What it does NOT do: it does not tell OpenVaultDB Cloud or the Directory about
+# the new commit. Those two pin a commit of this repository; moving the pins is a
+# pull request in openvaultdb/cloud and openvaultdb/directory
+# (docs/openvaultdb-directory.md, "Updating the served copy").
+name: Rebuild the OpenVaultDB export
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.ingitdb/**'
+      - 'pipes/**'
+      - 'publishers/**'
+      - 'schemas/**'
+      - 'tools/**'
+      - '.github/workflows/ovdb-export.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ovdb-export
+  cancel-in-progress: false
+
+jobs:
+  export:
+    name: Rebuild ovdb/export and commit it when the records changed
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out main with its history (the export records the commit that last changed the records)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install the tooling's pinned dependencies (lockfile, no lifecycle scripts)
+        working-directory: tools
+        run: |
+          set -euo pipefail
+          corepack enable pnpm
+          pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Validate the registry (offline)
+        run: node tools/validate.mjs
+
+      - name: Rebuild the export when it is not up to date
+        run: node tools/build-ovdb-export.mjs
+
+      - name: Commit the export when it changed
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- ovdb/export)" ]; then
+            echo "ovdb/export is up to date; nothing to commit." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- ovdb/export
+          git commit -m "chore(ovdb): rebuild the export for ${GITHUB_SHA}"
+          # No force: if main moved meanwhile this fails, and the run for that newer push rebuilds.
+          git push origin HEAD:refs/heads/main
+          echo "Committed the rebuilt export as $(git rev-parse HEAD)." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The committed export is up to date
+        run: node tools/build-ovdb-export.mjs --check
