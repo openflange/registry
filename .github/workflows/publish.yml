@@ -3,7 +3,7 @@
 #
 # STATUS: written, never executed, NOT YET CONFIGURED. Before the first run a
 # maintainer must (see README.md "Publishing" and SECURITY.md):
-#   1. publish the repositories openflange/registry and openflange/websites;
+#   1. publish the repository openflange/websites (openflange/registry is public);
 #   2. create the Cloudflare Pages project `openflange-com`;
 #   3. create the GitHub environment `openflange-com-production` with REQUIRED
 #      REVIEWERS, restricted to the `main` branch, and store the secrets

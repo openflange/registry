@@ -1,7 +1,8 @@
 # Security model of the OpenFlange registry
 
-Status: v0.1, experimental. The workflows described here are written but have
-never run, because the repository is not published yet. Items that still have
+Status: v0.1, experimental. The workflows described here are written; whether
+GitHub has run them since the repository was pushed has not been verified from
+here, and the publish pipeline is not configured. Items that still have
 to be done before going live are listed under
 [Before enabling](#before-enabling-the-workflows).
 
@@ -40,6 +41,14 @@ control the content of manifests after submission.
   pull request cannot modify the program that judges it. Changes to `tools/`,
   `schemas/` and `.github/` only take effect after a maintainer has merged
   them.
+- **Base-branch collection definitions.** The inGitDB layer validates a
+  directory assembled in the job: `.ingitdb/` and both `.collection/`
+  directories from the *base* commit, plus the regular `*.yaml` files of the
+  pull request's `$records/` directories (symbolic links are not copied). A
+  pull request therefore cannot relax a constraint for its own records by
+  editing a definition. The inGitDB CLI is a pinned release downloaded and
+  checksum-verified by `ingitdb/ingitdb-action`, itself pinned to a commit
+  SHA; it runs with `--safe-diagnostics` and reads records as data only.
 - **Nothing from the pull request is executed.** No `npm install` of a
   submitted package, no `git clone` of a submitted repository, no scripts, no
   rendering of submitted Markdown, no schema-supplied code. Dependencies of the
@@ -87,7 +96,7 @@ which bounds the number of outbound requests a submission can cause.
 
 ### Ownership
 
-- A namespace is bound to a GitHub login. `publishers/<publisher>.yaml` on the
+- A namespace is bound to a GitHub login. `publishers/$records/<publisher>.yaml` on the
   **base branch** lists the logins that may change it; a pull request that adds
   its own author to `owners` is therefore still denied.
 - A **new** namespace is accepted only if it equals the author's login, or if
@@ -156,7 +165,15 @@ Pagefind index are deployed as one artifact from one commit.
 - The outbound request budget per pull request is bounded per entry
   (redirects, size, time) and by the 10-minute job timeout, not by an explicit
   global counter.
-- The seed entries under `pipes/openflange/` are unverifiable until their
+- The inGitDB CLI and `ingitdb/ingitdb-action` are third-party code that runs
+  in the PR job (with a read-only token and no secrets). The release is pinned
+  and checksum-verified, but its parsing of hostile YAML has not been reviewed
+  here; the restricted parser described above protects only the second layer.
+- Path-based ownership depends on the record file name. A file name must be
+  the one canonical `tilde-v1` encoding of `<publisher>/<name>`; anything else
+  under `pipes/` or `publishers/` is rejected, and the ownership check and the
+  validator share one path parser (`tools/lib/keys.mjs`).
+- The seed entries of the `openflange` publisher are unverifiable until their
   repository is published; they are allow-listed by id in
   `tools/unpublished-allowlist.json` and marked in the index.
 
@@ -167,13 +184,14 @@ Pagefind index are deployed as one artifact from one commit.
   `cloudflare/wrangler-action` to full commit SHAs (they are referenced by
   major tag today because the SHAs were not verified offline).
 - Protect `main`: require the `Validate pull request` check and a maintainer
-  review; add `CODEOWNERS` for `tools/`, `schemas/`, `.github/`,
-  `publishers/openflange.yaml`.
+  review; add `CODEOWNERS` for `tools/`, `schemas/`, `.github/`, `.ingitdb/`,
+  `pipes/.collection/`, `publishers/.collection/`, `model/`, `OVDB.md`,
+  `ovdb.yaml` and `publishers/$records/openflange.yaml`.
 - Require approval for workflow runs from first-time contributors.
 - Create the `openflange-com-production` environment with required reviewers
   and a `main`-only branch rule; store a Cloudflare token limited to
   *Pages: Edit* for the one project there.
-- Confirm `tools/maintainers.json` and `publishers/openflange.yaml` owners
+- Confirm `tools/maintainers.json` and `publishers/$records/openflange.yaml` owners
   (provisional values today).
 
 ## Reporting a vulnerability

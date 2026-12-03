@@ -30,7 +30,7 @@ printf 'sha256-%s\n' "$(sha256sum path/to/OPENFLANGE.md | cut -d' ' -f1)"
 
 ## Add a pipe
 
-1. If your namespace is new, add `publishers/<publisher>.yaml`:
+1. If your namespace is new, add `publishers/$records/<publisher>.yaml`:
 
    ```yaml
    spec: openflange.org/registry/v0.1
@@ -43,15 +43,19 @@ printf 'sha256-%s\n' "$(sha256sum path/to/OPENFLANGE.md | cut -d' ' -f1)"
    GitHub organisation and you are a **public** member of it (set this under the
    organisation's *People* tab) and you list yourself in `owners`.
 
-2. Add `pipes/<publisher>/<name>.yaml` (see the annotated example in the
+2. Add `pipes/$records/<publisher>~2F<name>.yaml` — the record key is
+   `<publisher>/<name>` and `~2F` is how inGitDB writes the slash in a file
+   name (see the annotated example in the
    [README](README.md#the-format-openflangeorgregistryv01)). `name` must equal
    the manifest `id`; each `versions[].version` must equal the manifest
-   `version` at that URL.
+   `version` at that URL. Quote dates (`publishedAt: "2026-12-03"`) and use
+   only the columns the format defines: inGitDB refuses undeclared columns.
 
 3. Validate locally (Node 22, pnpm):
 
    ```sh
    cd tools && pnpm install --frozen-lockfile --ignore-scripts && cd ..
+   ingitdb validate --path .          # optional locally, always run by CI (inGitDB CLI v0.71+)
    node tools/validate.mjs            # offline rules
    node tools/validate.mjs --fetch    # also downloads and verifies your manifest
    ```
@@ -84,14 +88,14 @@ in the index skips deprecated versions while a non-deprecated one exists.
 
 ## Remove
 
-Delete `pipes/<publisher>/<name>.yaml` in a pull request (and
-`publishers/<publisher>.yaml` if it was your last pipe and you want to release
+Delete `pipes/$records/<publisher>~2F<name>.yaml` in a pull request (and
+`publishers/$records/<publisher>.yaml` if it was your last pipe and you want to release
 the namespace). The pipe disappears from all generated artifacts at the next
 build. Prefer deprecation when other people may depend on the pipe.
 
 ## Changing owners
 
-An existing owner adds or removes logins in `publishers/<publisher>.yaml`.
+An existing owner adds or removes logins in `publishers/$records/<publisher>.yaml`.
 Ownership is always evaluated against the file **on `main`**, so a pull request
 cannot grant its own author access.
 
@@ -108,16 +112,20 @@ Besides the namespace, CI checks that you control what the entry points at:
 
 ## What CI does with your pull request
 
-It parses your YAML and, for the entries you changed, downloads the manifest
+It validates the records with inGitDB against the collection definitions on
+`main`, parses your YAML and, for the entries you changed, downloads the manifest
 with a small bounded HTTPS request. It never installs, builds or runs your
 pipe. See [SECURITY.md](SECURITY.md).
 
-## Changing tooling, schemas or workflows
+## Changing tooling, schemas, collection definitions or workflows
 
-Changes under `tools/`, `schemas/` and `.github/` are judged by the tooling on
+Changes under `tools/`, `schemas/`, `.github/`, `.ingitdb/`,
+`pipes/.collection/`, `publishers/.collection/`, `model/`, and to `OVDB.md` or
+`ovdb.yaml` are judged by the tooling on
 `main`, not by the version in the pull request, and are flagged for maintainer
 review. Run `pnpm test` in `tools/` and add tests for behaviour you change.
-Format changes must be coordinated with the OpenFlange specification, which
+A new column must be added in three places that a test keeps in step: the
+collection definition, the JSON Schema and the ModelSpec model. Format changes must be coordinated with the OpenFlange specification, which
 owns the canonical schemas.
 
 ## Conduct and disputes

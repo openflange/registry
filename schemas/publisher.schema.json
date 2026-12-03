@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://openflange.org/schemas/registry/v0.1/publisher.schema.json",
-  "title": "OpenFlange registry publisher (publishers/<publisher>.yaml)",
+  "title": "OpenFlange registry publisher (inGitDB record publishers/$records/<publisher>.yaml)",
   "description": "A publisher namespace bound to a GitHub user or organisation. Maturity: experimental. To be reconciled with the canonical copy in the spec repository.",
   "type": "object",
   "required": ["spec", "publisher", "type", "owners"],

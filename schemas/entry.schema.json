@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://openflange.org/schemas/registry/v0.1/entry.schema.json",
-  "title": "OpenFlange registry entry (pipes/<publisher>/<name>.yaml)",
+  "title": "OpenFlange registry entry (inGitDB record pipes/$records/<publisher>~2F<name>.yaml, key <publisher>/<name>)",
   "description": "One pipe in an OpenFlange registry. Maturity: experimental. Written from CONTRACT-BASELINE §9; to be reconciled with the canonical copy in the spec repository.",
   "type": "object",
   "required": [

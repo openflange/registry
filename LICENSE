@@ -4,9 +4,10 @@ OpenFlange registry — licensing
 1. Registry metadata — CC0 1.0 Universal
 ----------------------------------------
 
-The registry metadata in this repository — the files under `pipes/` and
-`publishers/`, and the indexes generated from them (`index.json`,
-`index.ndjson`, `facets.json`) — is dedicated to the public domain under
+The registry metadata in this repository — the files under `pipes/`,
+`publishers/`, `.ingitdb/` and `model/` (the records, their inGitDB collection
+definitions and the ModelSpec model), `ovdb.yaml`, and the indexes generated
+from the records (`index.json`, `index.ndjson`, `facets.json`) — is dedicated to the public domain under
 CC0 1.0 Universal. The full legal code follows below. By contributing metadata
 to this repository you agree to release your contribution under CC0 1.0.
 

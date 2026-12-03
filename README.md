@@ -2,22 +2,30 @@
 
 A public, Git-backed directory of [OpenFlange](https://openflange.org/) pipes.
 
-**This repository is the database.** There is no registry server, no user
-accounts and no upload API: a pipe is listed by a small YAML file, changed by
-pull request, validated by CI, and published as static files generated from
-`main`. Entries *reference* a pipe's manifest and immutable artifacts where the
+**This repository is the database** — literally: it is an
+[inGitDB](https://ingitdb.com) database with two collections, `pipes` and
+`publishers` ([how to read it](#it-is-an-ingitdb-database)). There is no
+registry server, no user accounts and no upload API: a pipe is listed by a
+small YAML record, changed by pull request, validated by CI, and published as
+static files generated from `main`. Entries *reference* a pipe's manifest and immutable artifacts where the
 publisher already hosts them; nothing is copied here.
 
-> **Status — v0.1, experimental, pre-publication.** Nothing has been pushed to
-> GitHub yet: the `openflange` organisation, `https://openflange.com/` and the
-> repositories the seed entries point at do not exist publicly. See
+> **Status — v0.1, experimental.** This repository is public at
+> `https://github.com/openflange/registry`. `https://openflange.com/`, the
+> published index, the OpenVaultDB listing and the repository the seed entries
+> point at are **not live yet**. See
 > [What is available and what is planned](#what-is-available-and-what-is-planned).
 
 ## Layout
 
 ```
-pipes/<publisher>/<name>.yaml   one file per pipe (the registry entry)
-publishers/<publisher>.yaml     who may change that namespace
+.ingitdb/root-collections.yaml              the two inGitDB collections: pipes, publishers
+pipes/.collection/definition.yaml           columns and constraints of a pipe record
+pipes/$records/<publisher>~2F<name>.yaml    one record per pipe (the registry entry)
+publishers/.collection/definition.yaml      columns and constraints of a publisher record
+publishers/$records/<publisher>.yaml        who may change that namespace
+OVDB.md, ovdb.yaml, model/                  OpenVaultDB publisher manifest and ModelSpec model
+docs/openvaultdb-directory.md               status of the OpenVaultDB Directory listing
 schemas/                        JSON Schemas (2020-12) for entries, publishers, the index
 tools/                          validator, ownership check, index builder (Node 22, no build step)
 .github/workflows/              PR validation and the publish pipeline
@@ -25,7 +33,68 @@ dist/                           generated index (not committed)
 ```
 
 `<publisher>` is a GitHub user or organisation login in lowercase. The registry
-id of a pipe is `<publisher>/<name>`, e.g. `openflange/mask-email`.
+id of a pipe is `<publisher>/<name>`, e.g. `openflange/mask-email`, and that id
+is the record key in the `pipes` collection. A file name cannot hold a slash,
+so the collection uses inGitDB's `tilde-v1` key encoding: `/` is written `~2F`.
+The record of `openflange/mask-email` is the file
+`pipes/$records/openflange~2Fmask-email.yaml`; every reader shows the decoded
+key. (`$records` is a literal directory name: quote it in a shell.)
+
+## It is an inGitDB database
+
+Three ways to read the same data; none needs a server.
+
+**Plain files.** Every record is a YAML file you can read, diff and review.
+The generated `index.json` (below) is the same data in one JSON file.
+
+**The inGitDB CLI** (v0.71 or newer, <https://github.com/ingitdb/ingitdb-cli>):
+
+```console
+$ ingitdb validate --path .
+All 5 records are valid for collection: pipes
+All 1 records are valid for collection: publishers
+Validated 6 records in 2 collections (2 root collections, 0 subcollections)
+$ ingitdb select --path . --from pipes --where 'publisher==openflange' --fields '$id,title,license'
+$id,title,license
+openflange/classify-feedback-rules,Classify feedback (rules),Apache-2.0
+openflange/lowercase,Lowercase,Apache-2.0
+openflange/mask-email,Mask email,Apache-2.0
+openflange/normalize-and-mask-email,Normalize and mask email,Apache-2.0
+openflange/r-summary,R summary,Apache-2.0
+```
+
+**Go, through [DALgo](https://github.com/dal-go/dalgo)** with the
+`github.com/ingitdb/dalgo2ingitdb` adapter (or `dalgo2ingitdb4github` to read
+straight from GitHub without a clone): open the repository directory as a
+DALgo database and read the collections `pipes` and `publishers` by key. This
+needs the adapter built on `ingitdb-go` v0.11 or newer, because the `pipes`
+collection uses `key_encoding` and nested column shapes introduced there. A Go
+example is not included in this repository and that path was not run here; the
+CLI above is built on the same library and was.
+
+**Two validation layers.** inGitDB validates every record against its
+collection definition: types, required columns, enums, lengths, the shape of
+`distribution` and of each `versions` item, the foreign key
+`pipes.publisher → publishers`, and no undeclared column. `tools/validate.mjs`
+and `tools/check-ownership.mjs` then check what a column definition cannot
+say: the key equals `<publisher>/<name>`, SemVer order, safe URLs, commit
+pinning, manifest integrity, ownership. CI runs both
+([`validate-pr.yml`](.github/workflows/validate-pr.yml)).
+
+Two consequences of the inGitDB layer worth knowing:
+
+- **No undeclared columns.** inGitDB refuses a column its definition does not
+  declare. The format allows `x-` extension keys, but in *this* registry an
+  `x-` key is accepted only after a maintainer has declared it in
+  `pipes/.collection/definition.yaml` (today: `x-openflange-unpublished`).
+- **Quote dates.** Write `publishedAt: "2026-12-03"`. Unquoted, inGitDB reads
+  a timestamp instead of the string the column declares, and both layers
+  refuse it.
+
+The registry is also prepared for the
+[OpenVaultDB Directory](https://directory.openvaultdb.com/) (`OVDB.md`,
+`ovdb.yaml`, `model/`); it is **not listed or served there yet** — see
+[docs/openvaultdb-directory.md](docs/openvaultdb-directory.md).
 
 ## The format (`openflange.org/registry/v0.1`)
 
@@ -67,7 +136,7 @@ A publisher file:
 spec: openflange.org/registry/v0.1
 publisher: acme        # equals the file name
 type: org              # user | org
-owners: [alice, bob]   # GitHub logins allowed to change pipes/acme/** and this file
+owners: [alice, bob]   # GitHub logins allowed to change the pipes of acme and this record
 ```
 
 For `type: user` the owners list is exactly `[<publisher>]`.
@@ -95,8 +164,8 @@ Everything is a pull request against `main`; there are no separate accounts.
 Your GitHub identity is your publisher identity. Details and a checklist are in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-- **Add** — create `pipes/<you>/<name>.yaml`. The first time, also add
-  `publishers/<you>.yaml`. A new namespace must equal your GitHub login, or be a
+- **Add** — create `pipes/$records/<you>~2F<name>.yaml`. The first time, also add
+  `publishers/$records/<you>.yaml`. A new namespace must equal your GitHub login, or be a
   GitHub organisation of which you are a *public* member.
 - **Update** — append a new item to `versions` (and adjust metadata) in a PR
   opened by someone listed in `owners` on `main`.
@@ -138,7 +207,8 @@ directory site ships for in-browser search.
 
 No central registry is mandatory. Any Git repository, directory or static web
 server that follows this format is a registry: fork or copy `schemas/` and
-`tools/`, keep your own `pipes/` and `publishers/`, run `build-index.mjs`, and
+`tools/` (and the collection definitions, if you want the inGitDB layer), keep
+your own records under `pipes/$records/` and `publishers/$records/`, run `build-index.mjs`, and
 point clients at the result with `openflange --registry <url|path>` or
 `OPENFLANGE_REGISTRY`. A private registry can serve `index.json` from an
 internal host, and several registries can be used side by side. The safe-URL
@@ -150,7 +220,8 @@ adapting it (not configurable in v0.1).
 
 ```sh
 cd tools && pnpm install --frozen-lockfile --ignore-scripts
-node tools/validate.mjs                      # offline checks of the whole registry
+ingitdb validate --path .                    # layer 1: inGitDB (CLI v0.71+, not installed by pnpm)
+node tools/validate.mjs                      # layer 2: offline checks of the whole registry
 node tools/validate.mjs --fetch              # + download and verify every manifest
 node tools/validate.mjs --fetch --mirror https://raw.githubusercontent.com/acme/pipes/<sha>/=/path/to/checkout
 node tools/check-ownership.mjs --changed-files changed.txt --author <login> --base <base checkout> --head <pr checkout> [--fetch]
@@ -158,18 +229,25 @@ node tools/check-ownership.mjs ... --dry-run --facts facts.json   # no network, 
 node tools/build-index.mjs                   # dist/index.json, dist/index.ndjson, dist/facets.json
 bash tools/demo-lifecycle.sh                 # add → change → remove demonstration on a temporary copy
 (cd tools && pnpm test)                      # node --test
+INGITDB_CLI=/path/to/ingitdb bash tools/demo-lifecycle.sh   # the same, with the real inGitDB CLI at every step
+(cd tools && INGITDB_CLI=/path/to/ingitdb pnpm test)        # + tests that break one inGitDB constraint at a time
 ```
 
 Dependencies are limited to `yaml` and `ajv`, pinned exactly with a committed
-lockfile. The tools never execute anything from a submission.
+lockfile. The tools never execute anything from a submission. The inGitDB CLI
+is a separate Go binary: download a release and verify it against the
+release's `checksums.txt`; without it the inGitDB tests are reported as skipped.
 
 ## What is available and what is planned
 
 | | Status |
 |---|---|
 | Registry format, schemas, validator, ownership check, index builder, tests | **Available** (run locally) |
-| Seed entries under `pipes/openflange/` | **Placeholders / not resolvable yet** — see below |
-| PR validation workflow (`.github/workflows/validate-pr.yml`) | Written, **never executed** (no GitHub repository yet) |
+| inGitDB database layout, collection definitions, validation with the real `ingitdb` CLI v0.71.1 | **Available** (run locally) |
+| Seed entries of the `openflange` publisher | **Not resolvable yet** — see below |
+| PR validation workflow (`.github/workflows/validate-pr.yml`) | Written, **never executed** on GitHub |
+| OpenVaultDB publisher files (`OVDB.md`, `ovdb.yaml`, `model/`) | **Available**; pass the Directory's checker offline |
+| OpenVaultDB deployment, discovery document, Directory listing | **Planned, not live** — [docs/openvaultdb-directory.md](docs/openvaultdb-directory.md) |
 | Publish workflow, Cloudflare Pages deployment, `https://openflange.com/index.json` | Written, **not configured, not live** |
 | Schemas reconciled with the canonical copies in the spec repository | **Planned** (differences are listed in the hand-off notes) |
 | Private registry hosting, marketplace features | **Planned**, not designed here |
@@ -177,7 +255,7 @@ lockfile. The tools never execute anything from a submission.
 
 ### Seed entries are not resolvable yet
 
-The entries under `pipes/openflange/` describe example pipes of the planned
+The records `pipes/$records/openflange~2F*.yaml` describe example pipes of the
 repository `https://github.com/openflange/openflange-go`. **That repository is
 not published**, so their `manifest` URLs do not resolve, and they become
 resolvable only once the repositories are published. Each seed entry carries an
@@ -203,7 +281,8 @@ deployed.
 
 ## Licences
 
-Registry metadata: CC0-1.0. Tooling, schemas and workflows: Apache-2.0
+Registry metadata, the inGitDB collection definitions and the ModelSpec model
+(`model/`): CC0-1.0. Tooling, schemas and workflows: Apache-2.0
 (`tools/LICENSE`). Documentation: CC BY 4.0. CC0 does **not** extend to the
 third-party manifests, documentation or code that entries point to. See
 [LICENSE](LICENSE). Trademark clearance for the OpenFlange name is not assumed.
