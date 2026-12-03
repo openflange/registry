@@ -1,5 +1,9 @@
-// Generate seed entries from manifests in a LOCAL checkout of a repository
-// that is not published yet. Maintainer tooling: it reads files and asks Git
+// Generate registry entries from manifests in a LOCAL checkout of a repository.
+// Two modes: the default writes SEED entries for a repository that is not
+// published yet (marked x-openflange-unpublished); `published: true` writes
+// ordinary entries, pinned to the checkout's HEAD, with no marker — the caller
+// must then prove that every manifest URL resolves (tools/seed-from-local.mjs
+// --published does, before writing anything). Maintainer tooling: it reads files and asks Git
 // for the checkout's HEAD; it never runs anything from the checkout.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -176,9 +180,12 @@ const uniq = (a) => [...new Set(a)];
 /**
  * @param config {publisher, repository, pipes:[{name, path, overrides?, fallback}]}
  * @param source local checkout directory (may be missing or incomplete)
- * @returns [{name, file, text, status: 'local-commit'|'local-file'|'placeholder', path, notes:[]}]
+ * @param options.published    write published entries (no unpublished marker); every pipe must then have a
+ *                             committed, unmodified manifest, otherwise its result has status 'error'
+ * @param options.publishedAt  (name) => 'YYYY-MM-DD' for versions[].publishedAt in published mode
+ * @returns [{name, file, text, data, status: 'published'|'local-commit'|'local-file'|'placeholder'|'error', path, notes:[]}]
  */
-export function generateSeeds(config, source) {
+export function generateSeeds(config, source, { published = false, publishedAt = () => undefined } = {}) {
   const results = [];
   for (const pipe of config.pipes) {
     const notes = [];
@@ -214,12 +221,17 @@ export function generateSeeds(config, source) {
     let entry;
     let status;
     const base = { spec: REGISTRY_SPEC, publisher: config.publisher, name: pipe.name };
+    if (published && !(manifest && committedRevision(source, `${rel}/OPENFLANGE.md`))) {
+      notes.push(manifest ? 'manifest is not committed (or is modified) in the checkout: a published entry must pin a real commit' : 'no manifest found in the checkout');
+      results.push({ name: pipe.name, file: pipeRecordPath(config.publisher, pipe.name), text: null, data: null, status: 'error', path: rel, notes });
+      continue;
+    }
     if (manifest) {
       const fm = manifest.frontmatter;
       const traits = implementationTraits(fm, path.join(source, rel), source);
       const media = uniq([...Object.values(fm.inputs ?? {}), ...Object.values(fm.outputs ?? {})].flatMap(portMediaTypes)).sort();
       const revision = committedRevision(source, `${rel}/OPENFLANGE.md`);
-      status = revision ? 'local-commit' : 'local-file';
+      status = published ? 'published' : revision ? 'local-commit' : 'local-file';
       const rev = revision ?? PLACEHOLDER_REVISION;
       const o = pipe.overrides ?? {};
       const f = pipe.fallback ?? {};
@@ -234,13 +246,14 @@ export function generateSeeds(config, source) {
         mediaTypes: o.mediaTypes ?? (media.length ? media : f.mediaTypes),
         distribution: { type: 'git', url: config.repository, path: rel },
         deprecated: false,
-        versions: [{ version: String(fm.version), manifest: rawUrl(config.repository, rev, rel), revision: rev, integrity: sha256Integrity(manifest.bytes), deprecated: false }],
-        [UNPUBLISHED_KEY]: {
+        versions: [{ version: String(fm.version), manifest: rawUrl(config.repository, rev, rel), revision: rev, integrity: sha256Integrity(manifest.bytes), publishedAt: published ? publishedAt(pipe.name, String(fm.version), rev) : undefined, deprecated: false }],
+        [UNPUBLISHED_KEY]: published ? undefined : {
           reason: `${config.repository} is not published yet, so the manifest URL does not resolve.`,
           revision: revision ? 'local-commit' : 'placeholder',
           integrity: 'local-file',
         },
       };
+      for (const k of Object.keys(entry.versions[0])) if (entry.versions[0][k] === undefined) delete entry.versions[0][k];
       if (!revision) notes.push('manifest is not committed (or modified) in the local checkout: revision is an all-zero placeholder');
     } else {
       status = 'placeholder';
@@ -267,12 +280,13 @@ export function generateSeeds(config, source) {
     }
     for (const k of Object.keys(entry)) if (entry[k] === undefined) delete entry[k];
     const banner = {
+      published: `# Generated from the manifest at commit ${entry.versions[0].revision}\n# of ${config.repository} (path ${rel}).\n`,
       'local-commit': '# SEED ENTRY — NOT YET RESOLVABLE. Integrity is of the local manifest; revision is a LOCAL commit\n# of an unpublished repository and will change if that history is rewritten before publication.\n',
       'local-file': '# SEED ENTRY — NOT YET RESOLVABLE. Integrity is of the local manifest file; revision is an\n# ALL-ZERO PLACEHOLDER because the manifest was not committed in the local checkout.\n',
       placeholder: '# PLACEHOLDER SEED ENTRY — NOT RESOLVABLE. Revision and integrity are ALL-ZERO PLACEHOLDERS and the\n# metadata was written by hand; no manifest was available when this file was generated.\n',
     }[status];
-    const text = `${banner}# Generated by tools/seed-from-local.mjs — regenerate instead of editing by hand.\n${stringify(entry, { lineWidth: 0 })}`;
-    results.push({ name: pipe.name, file: pipeRecordPath(config.publisher, pipe.name), text, status, path: rel, notes });
+    const text = `${banner}# Generated by tools/seed-from-local.mjs — regenerate instead of editing by hand.\n${stringify(entry, { lineWidth: 0 }).replace(/^(\s+publishedAt: )(\d{4}-\d{2}-\d{2})$/m, '$1"$2"')}`;
+    results.push({ name: pipe.name, file: pipeRecordPath(config.publisher, pipe.name), text, data: entry, status, path: rel, notes });
   }
   return results;
 }

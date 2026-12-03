@@ -110,9 +110,11 @@ for (const [what, [rel, fn]] of Object.entries(breaks)) {
 
 test('ingitdb validate refuses an unquoted date and a record file whose name is not the encoded key', { skip }, (t) => {
   const dir = copyDb(t);
-  fs.appendFileSync(path.join(dir, PIPE), '\n');
   const file = path.join(dir, PIPE);
-  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/(\n {2}- version: [^\n]+\n)/, '$1    publishedAt: 2026-12-03\n'));
+  const before = fs.readFileSync(file, 'utf8');
+  const after = before.replace(/publishedAt: "(\d{4}-\d{2}-\d{2})"/, 'publishedAt: $1');
+  assert.notEqual(after, before);
+  fs.writeFileSync(file, after);
   assert.equal(validate(dir).status, 2);
   const dir2 = copyDb(t);
   fs.renameSync(path.join(dir2, PIPE), path.join(dir2, 'pipes/$records/openflange~2flowercase.yaml'));

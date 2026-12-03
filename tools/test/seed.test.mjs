@@ -122,3 +122,97 @@ test('CLI: writes files, --check detects drift', (t) => {
   fs.appendFileSync(path.join(src, 'examples/email/pipes/lowercase/OPENFLANGE.md'), 'drift\n');
   assert.equal(run('--check').status, 1);
 });
+
+// ---- --published: entries for a repository that IS public ----
+import { main as seedMain } from '../seed-from-local.mjs';
+
+function committedCheckout(t) {
+  const src = checkout(t);
+  const git = (...a) => spawnSync('git', ['-C', src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
+  if (git('init', '-q').status !== 0) return null;
+  git('add', '.');
+  git('commit', '-q', '-m', 'init');
+  return { src, head: git('rev-parse', 'HEAD').stdout.trim() };
+}
+const publishedConfig = { ...config, pipes: config.pipes.filter((p) => p.name !== 'ghost') };
+const sink = () => {
+  const chunks = [];
+  return { write: (s) => chunks.push(s), text: () => chunks.join('') };
+};
+// Serves the checkout as raw.githubusercontent.com would; `tamper` changes the bytes of matching URLs.
+const rawHost = (src, head, { tamper = () => false, calls = [] } = {}) => async (url) => {
+  calls.push(url);
+  const prefix = `https://raw.githubusercontent.com/openflange/openflange-go/${head}/`;
+  if (!url.startsWith(prefix)) return { status: 404, url, body: Buffer.from('Not Found') };
+  const body = fs.readFileSync(path.join(src, url.slice(prefix.length)));
+  return { status: 200, url, body: tamper(url) ? Buffer.concat([body, Buffer.from('tampered\n')]) : body };
+};
+
+test('published mode: no marker, real commit, quoted publishedAt, accurate header', (t) => {
+  const c = committedCheckout(t);
+  if (!c) return t.skip('git not available');
+  const seeds = generateSeeds(publishedConfig, c.src, { published: true, publishedAt: () => '2026-12-03' });
+  const s = byName(seeds);
+  assert.deepEqual(seeds.map((x) => x.status), ['published', 'published', 'published']);
+  assert.equal(s.lowercase.data['x-openflange-unpublished'], undefined);
+  assert.equal(s.lowercase.data.versions[0].revision, c.head);
+  assert.equal(s.lowercase.data.versions[0].publishedAt, '2026-12-03');
+  assert.match(s.lowercase.text, /^ {4}publishedAt: "2026-12-03"$/m);
+  assert.doesNotMatch(s.lowercase.text, /NOT YET RESOLVABLE|PLACEHOLDER|unpublished/);
+  assert.ok(s.lowercase.text.startsWith(`# Generated from the manifest at commit ${c.head}\n# of https://github.com/openflange/openflange-go (path examples/email/pipes/lowercase).\n`));
+});
+
+test('published mode refuses a pipe without a committed, unmodified manifest', (t) => {
+  const c = committedCheckout(t);
+  if (!c) return t.skip('git not available');
+  fs.appendFileSync(path.join(c.src, 'examples/email/pipes/lowercase/OPENFLANGE.md'), '\nlocal edit\n');
+  const s = byName(generateSeeds(config, c.src, { published: true }).map((x) => ({ ...x, text: x.text ?? 'x: 1' })));
+  assert.equal(s.lowercase.status, 'error');
+  assert.equal(s.ghost.status, 'error');
+  assert.equal(s['r-summary'].status, 'published');
+});
+
+test('CLI --published: verifies every URL over the fetcher, then writes entries that validate with an EMPTY allow-list', async (t) => {
+  const c = committedCheckout(t);
+  if (!c) return t.skip('git not available');
+  const root = writeTree(tmpDir(t), { 'publishers/$records/openflange.yaml': publisher('openflange', { type: 'org', owners: ['someone'] }) });
+  const cfg = path.join(tmpDir(t), 'seed.json');
+  fs.writeFileSync(cfg, JSON.stringify(publishedConfig));
+  const argv = ['--published', '--published-at', '2026-12-03', '--source', c.src, '--config', cfg, '--root', root];
+  const calls = [];
+  const out = sink();
+  assert.equal(await seedMain(argv, { fetchImpl: rawHost(c.src, c.head, { calls }), out, err: sink() }), 0);
+  assert.equal(calls.length, 3);
+  assert.match(out.text(), /Verified 3 manifest URL\(s\) over HTTPS/);
+  const r = validateRegistry(root, { unpublishedAllowlist: new Set() });
+  assert.deepEqual(codes(r.problems), []);
+  assert.deepEqual(codes(r.problems, 'warning'), []);
+  const v = await verifyManifests(r.entries, { fetchImpl: rawHost(c.src, c.head) });
+  assert.deepEqual([v.problems.length, v.verified, v.skipped], [0, 3, 0]);
+  // a rerun without --published-at keeps the recorded date, so --check is stable on later days
+  assert.equal(await seedMain([...argv.filter((a) => a !== '--published-at' && a !== '2026-12-03'), '--check'], { fetchImpl: rawHost(c.src, c.head), out: sink(), err: sink() }), 0);
+});
+
+test('CLI --published writes NOTHING when a URL does not resolve or serves other bytes', async (t) => {
+  const c = committedCheckout(t);
+  if (!c) return t.skip('git not available');
+  const cfg = path.join(tmpDir(t), 'seed.json');
+  fs.writeFileSync(cfg, JSON.stringify(publishedConfig));
+  for (const [fetchImpl, expected] of [
+    [rawHost(c.src, '0'.repeat(40)), /E_FETCH.*HTTP 404/], // repository not public / commit not pushed
+    [rawHost(c.src, c.head, { tamper: (u) => u.includes('r-summary') }), /E_INTEGRITY/],
+  ]) {
+    const root = tmpDir(t);
+    const err = sink();
+    assert.equal(await seedMain(['--published', '--source', c.src, '--config', cfg, '--root', root], { fetchImpl, out: sink(), err }), 1);
+    assert.match(err.text(), expected);
+    assert.match(err.text(), /Nothing written/);
+    assert.deepEqual(fs.readdirSync(root), []);
+  }
+  // a pipe with no manifest is an error too, before any fetch
+  fs.writeFileSync(cfg, JSON.stringify(config));
+  const err = sink();
+  assert.equal(await seedMain(['--published', '--source', c.src, '--config', cfg, '--root', tmpDir(t)], { fetchImpl: rawHost(c.src, c.head), out: sink(), err }), 1);
+  assert.match(err.text(), /openflange~2Fghost\.yaml\n\s+- no manifest found/);
+  assert.equal(await seedMain(['--published-at', '2026-12-03'], { out: sink(), err: sink() }), 2);
+});
