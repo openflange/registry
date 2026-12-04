@@ -301,4 +301,4 @@ Registry metadata, the inGitDB collection definitions and the ModelSpec model
 (`model/`): CC0-1.0. Tooling, schemas and workflows: Apache-2.0
 (`tools/LICENSE`). Documentation: CC BY 4.0. CC0 does **not** extend to the
 third-party manifests, documentation or code that entries point to. See
-[LICENSE](LICENSE). Trademark clearance for the OpenFlange name is not assumed.
+[LICENSING.md](LICENSING.md). Trademark clearance for the OpenFlange name is not assumed.

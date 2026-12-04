@@ -205,7 +205,12 @@ Pagefind index are deployed as one artifact from one commit.
 
 ## Reporting a vulnerability
 
-Until a private reporting channel exists (planned: GitHub private vulnerability
-reporting on this repository once it is published), please do not open public
-issues for vulnerabilities in the tooling or workflows; contact the maintainers
-listed in `tools/maintainers.json` directly through GitHub.
+Please do not open public issues for vulnerabilities in the tooling or
+workflows. Report them privately with GitHub private vulnerability reporting:
+the **Report a vulnerability** button on the Security tab of this repository,
+or <https://github.com/openflange/registry/security/advisories/new>. The
+organisation-wide policy is
+[openflange/.github/SECURITY.md](https://github.com/openflange/.github/blob/main/SECURITY.md).
+
+A malicious or compromised **pipe** listed in the registry can be reported the
+same way.

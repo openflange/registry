@@ -4,7 +4,7 @@ You contribute by pull request. There are no registry accounts: the GitHub
 login that opens the pull request is the identity that is checked.
 
 By contributing an entry you release that **metadata** under CC0-1.0 (see
-[LICENSE](LICENSE)). Your pipe, its manifest, documentation and code keep their
+[LICENSING.md](LICENSING.md) and the legal code in [LICENSE](LICENSE)). Your pipe, its manifest, documentation and code keep their
 own licence and stay where you host them.
 
 ## Before you start
